@@ -63,10 +63,6 @@ internal fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/**
- * The original's Downloads screen: internal-storage bar at the top, the download queue below,
- * and a Network stream button that plays any URL directly.
- */
 @Composable
 fun DownloadsScreen(
     settings: Settings,
@@ -77,46 +73,63 @@ fun DownloadsScreen(
     var usage by remember { mutableStateOf<DownloadManager.Usage?>(null) }
     var showNetworkStream by remember { mutableStateOf(false) }
     val rows = queueRows(tasks)
-    // Batches start expanded; the header folds their episodes away for a one-job view.
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    var confirmDelete by remember { mutableStateOf<DownloadTask?>(null) }
 
-    // Refresh the storage bar whenever the folder or the finished downloads change.
     LaunchedEffect(settings.downloadsDir, tasks.count { it.state == DownloadState.DONE }) {
         usage = withContext(Dispatchers.IO) { DownloadManager.usage(Paths.get(settings.downloadsDir)) }
     }
 
+    val active = tasks.count { it.state == DownloadState.RUNNING }
+    val queued = tasks.count { it.state == DownloadState.QUEUED }
+    val completed = tasks.count { it.state == DownloadState.DONE }
+    val failed = tasks.count { it.state == DownloadState.FAILED }
+
     Column(Modifier.fillMaxSize()) {
-        Text("Downloads", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Downloads", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+            Spacer(Modifier.weight(1f))
+            // Storage card on the right.
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(12.dp)
+                    .width(220.dp),
+            ) {
+                Text("Internal Storage", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                val current = usage
+                val fraction = if (current != null && current.diskTotal > 0) {
+                    (current.diskUsed.toFloat() / current.diskTotal).coerceIn(0f, 1f)
+                } else 0f
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("${formatBytes(current?.diskFree ?: 0)} free", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
-        Text("Internal Storage", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
-        Spacer(Modifier.height(6.dp))
-        val current = usage
-        val fraction = if (current != null && current.diskTotal > 0) {
-            (current.diskUsed.toFloat() / current.diskTotal).coerceIn(0f, 1f)
-        } else {
-            0f
+        // Summary strip.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatChip(label = "Active", count = active, color = Color(0xFF3B82F6))
+            StatChip(label = "Queued", count = queued, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            StatChip(label = "Completed", count = completed, color = Color(0xFF22C55E))
+            StatChip(label = "Failed", count = failed, color = MaterialTheme.colorScheme.error)
         }
-        LinearProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-        )
-        Spacer(Modifier.height(6.dp))
-        Row {
-            LegendDot(MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                "Used • ${formatBytes(current?.diskUsed ?: 0)}    " +
-                    "App • ${formatBytes(current?.folderBytes ?: 0)}    " +
-                    "Free • ${formatBytes(current?.diskFree ?: 0)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         if (tasks.isEmpty()) {
-            EmptyState(message = "There are currently no downloads.")
+            EmptyState(message = "No downloads yet")
+            Text(
+                "Download episodes from any title page to watch offline.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
@@ -132,10 +145,11 @@ fun DownloadsScreen(
                                     Paths.get(settings.downloadsDir, row.task.fileName).toString(),
                                 )
                             },
-                            onDelete = {
-                                DownloadManager.remove(row.task.id, Paths.get(settings.downloadsDir))
-                                onStatus("Removed ${row.task.title}")
+                            onCancel = {
+                                DownloadManager.cancel(row.task.id)
+                                onStatus("Cancelled ${row.task.title}")
                             },
+                            onDelete = { confirmDelete = row.task },
                             onStatus = onStatus,
                         )
 
@@ -144,11 +158,7 @@ fun DownloadsScreen(
                             tasks = row.tasks,
                             expanded = row.key !in collapsed,
                             onToggle = {
-                                collapsed = if (row.key in collapsed) {
-                                    collapsed - row.key
-                                } else {
-                                    collapsed + row.key
-                                }
+                                collapsed = if (row.key in collapsed) collapsed - row.key else collapsed + row.key
                             },
                             onRetryFailed = {
                                 val retried = DownloadManager.retryFailed(settings, row.group)
@@ -184,12 +194,6 @@ fun DownloadsScreen(
             title = { Text("Network stream") },
             text = {
                 Column {
-                    Text(
-                        "Play a video URL directly in your configured player.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
@@ -197,6 +201,8 @@ fun DownloadsScreen(
                         placeholder = { Text("https://host/video.mp4") },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Text("https://host/video.mp4", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -211,75 +217,112 @@ fun DownloadsScreen(
             dismissButton = { TextButton(onClick = { showNetworkStream = false }) { Text("Cancel") } },
         )
     }
+
+    if (confirmDelete != null) {
+        val t = confirmDelete!!
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete download?") },
+            text = { Text(t.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    DownloadManager.remove(t.id, Paths.get(settings.downloadsDir))
+                    onStatus("Removed ${t.title}")
+                    confirmDelete = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
-private fun LegendDot(color: androidx.compose.ui.graphics.Color) {
-    Box(
-        Modifier.padding(end = 6.dp).size(10.dp).clip(RoundedCornerShape(3.dp)).background(color),
-    )
+private fun StatChip(label: String, count: Int, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(999.dp)).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text("$label $count", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 @Composable
 private fun DownloadRow(
     task: DownloadTask,
     onPlay: () -> Unit,
+    onCancel: () -> Unit,
     onDelete: () -> Unit,
     onStatus: (String) -> Unit,
-    background: Color = MaterialTheme.colorScheme.surface,
 ) {
-    Column(
-        Modifier
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
             .fillMaxWidth()
+            .height(88.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(background)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(task.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                val detail = when (task.state) {
+        // poster thumbnail placeholder
+        Box(
+            modifier = Modifier
+                .size(64.dp, 88.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(task.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+            Text(
+                when (task.state) {
                     DownloadState.QUEUED -> task.fileName
-                    DownloadState.RUNNING ->
-                        "${task.fileName} · ${formatBytes(task.doneBytes)}" +
-                            (if (task.totalBytes > 0) " / ${formatBytes(task.totalBytes)}" else "")
-                    DownloadState.DONE -> "${task.fileName} · ${formatBytes(task.totalBytes)}" +
-                        when (task.subtitles.size) {
-                            0 -> ""
-                            1 -> " · 1 subtitle"
-                            else -> " · ${task.subtitles.size} subtitles"
-                        }
+                    DownloadState.RUNNING -> "${task.fileName} · ${formatBytes(task.doneBytes)}" + (if (task.totalBytes > 0) " / ${formatBytes(task.totalBytes)}" else "")
+                    DownloadState.DONE -> "${task.fileName} · ${formatBytes(task.totalBytes)}"
                     DownloadState.FAILED -> task.error ?: "Download failed"
-                }
-                Text(
-                    detail,
-                    color = if (task.state == DownloadState.FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontSize = 11.sp,
+                },
+                color = when (task.state) {
+                    DownloadState.FAILED -> MaterialTheme.colorScheme.error
+                    DownloadState.DONE -> Color(0xFF22C55E)
+                    DownloadState.RUNNING -> Color(0xFF3B82F6)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                fontSize = 11.sp,
+                maxLines = 1,
+            )
+            if (task.state == DownloadState.RUNNING) {
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { task.progress },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
                 )
+                Spacer(Modifier.height(2.dp))
+                Row {
+                    Text("${(task.progress * 100).toInt()}%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    Text("speed/eta", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            if (task.state == DownloadState.DONE) {
+                TextButton(onClick = onPlay) { Text("Play", fontSize = 12.sp) }
             }
             if (task.state == DownloadState.RUNNING || task.state == DownloadState.QUEUED) {
-                TextButton(
-                    onClick = {
-                        DownloadManager.cancel(task.id)
-                        onStatus("Cancelled ${task.title}")
-                    },
-                ) { Text("Cancel") }
+                TextButton(onClick = onCancel) { Text("Cancel", fontSize = 12.sp) }
             }
-            if (task.state == DownloadState.DONE) {
-                TextButton(onClick = onPlay) { Text("Play") }
+            if (task.state == DownloadState.FAILED) {
+                TextButton(onClick = {
+                    DownloadManager.retry(settings, task.id)
+                    onStatus("Retrying ${task.title}")
+                }) { Text("Retry", fontSize = 12.sp) }
             }
-            TextButton(onClick = onDelete) { Text("Delete") }
-        }
-        if (task.state == DownloadState.RUNNING) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { task.progress },
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
-            )
+            TextButton(onClick = onDelete) { Text("Delete", fontSize = 12.sp) }
         }
     }
 }
@@ -297,10 +340,6 @@ internal sealed interface DownloadsRow {
     }
 }
 
-/**
- * Tasks in queue order, with each batch collapsed into one row where its first episode landed,
- * so a 24-episode show is one job instead of 24 rows among the single downloads.
- */
 internal fun queueRows(tasks: List<DownloadTask>): List<DownloadsRow> {
     val seen = mutableSetOf<String>()
     val rows = mutableListOf<DownloadsRow>()
@@ -317,7 +356,6 @@ internal fun queueRows(tasks: List<DownloadTask>): List<DownloadsRow> {
     return rows
 }
 
-/** "7 of 24 done · 2 downloading · 1 failed": the batch header's one-line summary. */
 internal fun batchDetail(progress: BatchProgress): String {
     val parts = mutableListOf("${progress.done + progress.failed} of ${progress.total} done")
     if (progress.running > 0) parts += "${progress.running} downloading"
@@ -326,10 +364,6 @@ internal fun batchDetail(progress: BatchProgress): String {
     return parts.joinToString(" · ")
 }
 
-/**
- * A season or a whole show as one job: a single bar over every episode, one Cancel for the ones
- * still running, and the per-episode rows folded underneath.
- */
 @Composable
 private fun BatchDownloadRow(
     group: String,
@@ -359,18 +393,14 @@ private fun BatchDownloadRow(
             Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    group,
+                    "$group - ${progress.done + progress.failed} of ${progress.total} done",
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
                 )
                 Text(
                     batchDetail(progress),
-                    color = if (progress.failed > 0 && progress.settled) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = if (progress.failed > 0 && progress.settled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp,
                 )
             }
@@ -380,43 +410,34 @@ private fun BatchDownloadRow(
             progress = { progress.fraction },
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
         )
-        // Actions get their own row: a 24-episode batch can show all three at once.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f))
             if (progress.failed > 0) {
-                TextButton(onClick = onRetryFailed) {
-                    Text("Retry failed (${progress.failed})")
-                }
+                TextButton(onClick = onRetryFailed) { Text("Retry failed (${progress.failed})") }
             }
             if (!progress.settled) {
-                TextButton(
-                    onClick = {
-                        DownloadManager.cancelGroup(group)
-                        onStatus("Cancelled $group")
-                    },
-                ) { Text("Cancel all") }
+                TextButton(onClick = {
+                    DownloadManager.cancelGroup(group)
+                    onStatus("Cancelled $group")
+                }) { Text("Cancel all") }
             }
-            TextButton(
-                onClick = {
-                    DownloadManager.removeGroup(group, downloadsDir)
-                    onStatus("Removed $group")
-                },
-            ) { Text("Delete all") }
+            TextButton(onClick = {
+                DownloadManager.removeGroup(group, downloadsDir)
+                onStatus("Removed $group")
+            }) { Text("Delete all") }
         }
         if (expanded) {
             Spacer(Modifier.height(8.dp))
             tasks.forEach { task ->
                 DownloadRow(
                     task = task,
-                    onPlay = {
-                        onPlayFile(task.title, downloadsDir.resolve(task.fileName).toString())
+                    onPlay = { onPlayFile(task.title, downloadsDir.resolve(task.fileName).toString()) },
+                    onCancel = {
+                        DownloadManager.cancel(task.id)
+                        onStatus("Cancelled ${task.title}")
                     },
-                    onDelete = {
-                        DownloadManager.remove(task.id, downloadsDir)
-                        onStatus("Removed ${task.title}")
-                    },
+                    onDelete = { DownloadManager.remove(task.id, downloadsDir); onStatus("Removed ${task.title}") },
                     onStatus = onStatus,
-                    background = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 )
                 Spacer(Modifier.height(4.dp))
             }
