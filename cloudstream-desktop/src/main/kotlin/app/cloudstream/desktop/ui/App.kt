@@ -155,6 +155,7 @@ fun App() {
     var installedExtensions by remember { mutableStateOf<List<InstalledArchive>>(emptyList()) }
     var screen by remember { mutableStateOf(Screen.Home) }
     var settingsPage by remember { mutableStateOf(SettingsPage.Root) }
+    var settingsSearch by remember { mutableStateOf("") }
     var darkTheme by remember { mutableStateOf(settings.appTheme != "light") }
     // Upstream opens on the provider that was set as the homepage.
     var sourceIndex by remember { mutableStateOf(settings.homepageProviderIndex.coerceAtLeast(0)) }
@@ -961,7 +962,9 @@ fun App() {
                         },
                     )
 
-                    Screen.Settings -> when (settingsPage) {
+                    Screen.Settings -> {
+                        val settingsContent: @Composable () -> Unit = {
+                            when (settingsPage) {
                         SettingsPage.Root -> SettingsRootScreen(onOpen = { settingsPage = it })
 
                         SettingsPage.General -> GeneralSettings(
@@ -1037,6 +1040,23 @@ fun App() {
                             onStatus = { status = it },
                         )
                     }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= 1000.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    SettingsLeftPane(
+                        selected = if (settingsPage == SettingsPage.Root) SettingsPage.General else settingsPage,
+                        onSelect = { settingsPage = it },
+                        searchQuery = settingsSearch,
+                        onSearchChange = { settingsSearch = it },
+                    )
+                    Box(Modifier.weight(1f).fillMaxSize()) { settingsContent() }
+                }
+            } else {
+                settingsContent()
+            }
+        }
+    }
                 }
 
             }
