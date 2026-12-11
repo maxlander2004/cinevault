@@ -152,7 +152,10 @@ jobs:
             # v1.3.9-desktop -> 1.3.9, so auto-created releases match the earlier titles.
             VERSION="${TAG#v}"
             VERSION="${VERSION%-desktop}"
-            gh release create "$TAG" --title "CloudStream Desktop $VERSION" --generate-notes --verify-tag
+            # The streaming app workflow publishes to the same tag, so either job may create
+            # the release; a lost race is not a failure.
+            gh release create "$TAG" --title "CloudStream Desktop $VERSION" --generate-notes --verify-tag \
+              || gh release view "$TAG" >/dev/null
           fi
           files="$(find installers -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.deb' \))"
           if [ -z "$files" ]; then
@@ -172,7 +175,11 @@ jobs:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           keep="$(find installers -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.deb' \) -printf '%f\n')"
-          gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | while read -r name; do
+          # Only this build's own formats are stale candidates: the same release also carries
+          # the streaming app's .zip, which this job must not delete.
+          gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null \
+            | grep -E '\.(msi|exe|deb)$' \
+            | while read -r name; do
             if ! printf '%s\n' "$keep" | grep -qxF "$name"; then
               gh release delete-asset "$TAG" "$name" -y && echo "Removed stale asset $name"
             fi

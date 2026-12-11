@@ -10,6 +10,9 @@ on:
       - "streaming-platform/**"
       - ".github/workflows/streaming-platform-exe.yml"
     tags:
+      # A plain `v*` tag is the one release both this workflow and the desktop installer
+      # workflow attach to, so a single tag gives one download page with every file.
+      - "v*"
       - "streaming-v*"
 
 permissions:
@@ -73,7 +76,7 @@ jobs:
           path: streaming-platform/StreamingPlatformReader-windows.zip
 
   release:
-    if: startsWith(github.ref, 'refs/tags/streaming-v')
+    if: startsWith(github.ref, 'refs/tags/')
     needs: windows-exe
     runs-on: ubuntu-latest
     steps:
@@ -88,7 +91,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
+          # The desktop installer build publishes to the same tag, so either job may create
+          # the release; a lost race is not a failure.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Streaming Platform Reader $TAG" --generate-notes --verify-tag
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag \
+              || gh release view "$TAG" >/dev/null
           fi
           gh release upload "$TAG" assets/StreamingPlatformReader-windows.zip --clobber
