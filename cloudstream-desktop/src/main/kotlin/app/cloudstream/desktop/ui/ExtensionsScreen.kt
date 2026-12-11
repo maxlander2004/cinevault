@@ -173,6 +173,7 @@ fun ExtensionsScreen(
                     repoLoading = repoLoading,
                     repoError = repoError,
                     query = repoQuery,
+                    onAddRepository = { showAddRepository = true },
                     onOpen = { url -> openRepository = url },
                     onRemove = { url ->
                         settings.repositoryUrls = settings.repositoryUrls - url
@@ -259,6 +260,7 @@ private fun RepositoryList(
     repoLoading: Boolean,
     repoError: String?,
     query: String,
+    onAddRepository: () -> Unit,
     onOpen: (String) -> Unit,
     onRemove: (String) -> Unit,
     onRefreshRepository: () -> Unit,
@@ -286,7 +288,7 @@ private fun RepositoryList(
             Spacer(Modifier.height(6.dp))
             Text("Add one to browse extensions. Megarepo shortcodes work too.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            TextButton(onClick = { }) { Text("Add repository") }
+            TextButton(onClick = onAddRepository) { Text("Add repository") }
         }
         else -> {
             val visibleShortcodes = shortcodes.filter(::matchesQuery)
@@ -456,7 +458,7 @@ private fun PluginCard(
             Text(if (downByAuthor) "${plugin.name} (disabled by author)" else plugin.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f))
             if (plugin.language?.isNotBlank() == true) {
                 Box(Modifier.clip(RoundedCornerShape(999.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                    Text(plugin.language!!.uppercase(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(plugin.language.uppercase(), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
