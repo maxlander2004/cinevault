@@ -10,7 +10,7 @@ The main UI is a native PyQt6 window with five pages:
 - **Browse** – search and filter all sources, with a detail panel, link lights, **Play**, **Add to library**, **Check links**, and bulk download or **Play all**
 - **Library** – installed items, favorites, recent items, an Updates tab, **Play all**, **Play selected**, and **Download all**
 - **Downloads** – exact file size, progress bars, speed and time left, retry, **Cancel all**, play finished files, open folder
-- **Settings** – content priority, link checks, repositories, download folder, DNS, Cloudflare WARP, cache, export
+- **Settings** – video quality, content priority, link tests, repositories, download folder, DNS, Cloudflare WARP, cache, export
 
 A small red square floats at the bottom right. Tap it to open the **Sources** box.
 
@@ -36,6 +36,18 @@ Three downloads run at the same time by default. You can change this in the sett
 
 Downloads show speed and time left, and **Retry failed** starts failed and cancelled files again. **Cancel all** stops every queued and running download. A finished file has a **Play** button.
 
+## Video quality
+
+Pick the quality in **Settings → Video quality** or in the **Sources** box. The choices start at 320p and go up to 2160p. Playback and every download use the quality you pick. The link light and its size also use it.
+
+The app asks for the exact quality first. If a stream does not have it, the app does not stop. It looks for the next quality that is there:
+
+1. The exact height.
+2. The closest height below it.
+3. The closest height above it, when nothing is below.
+
+A download shows which quality it got, for example "720p" together with the note "1080p is not here. You get 720p, the next quality below." A direct file has no quality steps, so it stays as it is.
+
 ## Exact size and the download engine
 
 A page gives its own size, not the size of the video. That is why a download can say 130 MB and then grow to 1.2 GB. The app never uses the page size for a video.
@@ -43,7 +55,7 @@ A page gives its own size, not the size of the video. That is why a download can
 Before a download starts, the app finds the real media link behind the item:
 
 1. It follows the item link and any frame inside it.
-2. It takes a direct file, an HLS playlist (`.m3u8`) or a DASH manifest (`.mpd`), best quality first.
+2. It takes a direct file, an HLS playlist (`.m3u8`) or a DASH manifest (`.mpd`) at your quality, or the next quality that is there.
 3. For a direct file it reads the size from the server.
 4. For HLS it reads every part and adds up the byte sizes of all parts. This sum is the exact size of the finished file.
 5. For DASH it gives an estimate from the stream bitrate, and marks it as an estimate.
@@ -61,7 +73,7 @@ A coloured dot shows the state of every item, repository and card:
 - **Red** – the link does not answer. The item is dead.
 - **Grey** – not checked yet.
 
-Press **Check links** in Browse, **Check all links** in Settings, or **Check link** in an item window. Results are saved for 6 hours, so the window opens with the last result.
+Press **Check links** in Browse, **Test all sources** in Settings, **Test all** in the Sources box, or **Check link** in an item window. **Test all** tests every link in both lanes at the same time and lights them all. Results are saved for 6 hours, so the window opens with the last result. A result from another quality is not reused.
 
 A CloudStream plugin (`.jar`) is a program, not a video. The app cannot run it, so the plugin stays yellow until the item gives a direct media link. Repositories that give a stream link turn green.
 
@@ -71,7 +83,21 @@ The app has two lanes: the **synthetic server** and the **CloudStream repositori
 
 When the same title is in both lanes, the app shows it once. The primary copy shows first and its link is used first. If that link fails, the app tries the fallback copy.
 
-Open the floating **Sources** box to see the primary and secondary lane, swap them, and see the installed plugins and repositories with their lights. **Settings → Content priority** does the same swap.
+Open the floating **Sources** box to see a big light for the synthetic server and one for the repositories, swap the primary and secondary lane, change the quality, and see the installed plugins and repositories with their lights. **Settings → Content priority** does the same swap.
+
+## Build the Windows EXE
+
+`.github/workflows/streaming-platform-exe.yml` runs the tests and builds the app on a Windows runner with PyInstaller. It runs on every change under `streaming-platform/`, on a manual run, and on a `streaming-v*` tag. The EXE is in the `streaming-platform-windows` artifact as `StreamingPlatformReader-windows.zip`. A tag run also adds the zip to that GitHub Release.
+
+To build on your own Windows machine:
+
+```
+pip install pyinstaller PyQt6
+cd streaming-platform
+python build.py
+```
+
+The app is in `dist/StreamingPlatformReader/`.
 
 ## DNS
 

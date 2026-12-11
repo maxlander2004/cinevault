@@ -73,13 +73,14 @@ class HealthWorker(QThread):
 
     finished_ok = pyqtSignal(object)
 
-    def __init__(self, items):
+    def __init__(self, items, force=False):
         super().__init__()
         self.items = list(items)
+        self.force = force
 
     def run(self):
         try:
-            self.finished_ok.emit(core.check_items(self.items))
+            self.finished_ok.emit(core.check_items(self.items, use_cache=not self.force))
         except Exception:
             self.finished_ok.emit({})
 
@@ -112,6 +113,31 @@ STATE_NAMES = {
     "red": "Dead",
     "unknown": "Not checked",
 }
+
+
+def light_html(name, entry):
+    """One big light with a short reason, for the sources box."""
+    entry = entry or {}
+    state = entry.get("state") or "unknown"
+    color = STATE_COLORS.get(state, STATE_COLORS["unknown"])
+    reason = entry.get("reason") or STATE_NAMES.get(state, state)
+    return (
+        '<span style="color:%s;font-size:15px;">&#9679;</span> <b>%s</b>'
+        '<br/><span style="color:#6b7780;font-size:11px;">%s</span>'
+        % (color, name, reason)
+    )
+
+
+def quality_text(entry):
+    """Short text about the quality that was used or asked for."""
+    entry = entry or {}
+    height = int(entry.get("height") or 0)
+    asked = int(entry.get("quality") or 0)
+    if height:
+        return "%dp" % height
+    if asked:
+        return "%dp asked" % asked
+    return ""
 
 
 def dot_icon(color, size=12):
@@ -239,6 +265,10 @@ class ItemDialog(QDialog):
         self.link_state.setStyleSheet("color: %s;" % STATE_COLORS.get(state, STATE_COLORS["unknown"]))
         self.dl_btn.setText("Download %s" % human_bytes(size) if size else "Download")
         notes = []
+        if entry.get("height"):
+            notes.append("Quality: %dp." % entry["height"])
+        if entry.get("qualityNote"):
+            notes.append(entry["qualityNote"])
         if entry.get("kind") == "hls":
             notes.append("The app downloads every part and joins them into one file.")
         alternates = self.item.get("alternates") or []
@@ -468,6 +498,10 @@ class BrowsePage(QWidget):
         )
         if entry.get("size"):
             state_text += " Size: %s." % human_bytes(entry["size"])
+        if entry.get("height"):
+            state_text += " Quality: %dp." % entry["height"]
+        if entry.get("qualityNote"):
+            state_text += " " + entry["qualityNote"]
         rows.append(state_text + "</p>")
         if it.get("alternates"):
             others = ", ".join(str(a.get("sourceType") or "other") for a in it["alternates"])
@@ -1015,8 +1049,14 @@ class DownloadsPage(QWidget):
         marker = ""
         if total:
             marker = " · exact size" if exact else " · estimated"
+        quality = quality_text(d)
+        if quality:
+            marker += " · " + quality
+        note = d.get("qualityNote") or ""
+        if note:
+            marker += " · " + note
         if status == "queued":
-            return "Waiting for a free slot" + (" · " + human_bytes(total) if total else "")
+            return "Waiting for a free slot" + (" · " + human_bytes(total) if total else "") + marker
         if status == "cancelled":
             return "Cancelled"
         if status == "downloading":
@@ -1028,7 +1068,7 @@ class DownloadsPage(QWidget):
             return " · ".join(parts) + marker
         if status == "done":
             return human_bytes(d.get("progress") or total) + " saved" + marker
-        return ""
+        return note
 
 
 # ---------------------------------------------------------------------------
@@ -1069,6 +1109,15 @@ class SettingsPage(QWidget):
         self.priority.setToolTip("The primary lane is used first. The other lane is the fallback.")
         self.priority.currentIndexChanged.connect(self.save_priority)
         form.addRow("Content priority", self.priority)
+        self.quality = QComboBox()
+        for value in core.QUALITY_CHOICES:
+            self.quality.addItem("%dp" % value, value)
+        self.quality.setToolTip(
+            "Playback and downloads use this quality. If a stream does not have it, "
+            "the app takes the next quality that is there."
+        )
+        self.quality.currentIndexChanged.connect(self.save_quality)
+        form.addRow("Video quality", self.quality)
         self.link_summary = QLabel("")
         self.link_summary.setObjectName("muted")
         self.link_summary.setWordWrap(True)
@@ -1142,8 +1191,11 @@ class SettingsPage(QWidget):
         export_setup.clicked.connect(self.export_setup_file)
         import_setup = QPushButton("Import setup")
         import_setup.clicked.connect(self.import_setup_file)
-        check_all = QPushButton("Check all links")
-        check_all.setToolTip("Test every catalog item. The app shows a dot for each result")
+        check_all = QPushButton("Test all sources")
+        check_all.setToolTip(
+            "Test every link in the server and the repositories at once. "
+            "The app shows a light for each result"
+        )
         check_all.clicked.connect(self.check_all_links)
         bottom.addWidget(check_all)
         bottom.addWidget(cache)
@@ -1170,6 +1222,10 @@ class SettingsPage(QWidget):
         self.priority.blockSignals(True)
         self.priority.setCurrentIndex(0 if core.source_priority() == "server" else 1)
         self.priority.blockSignals(False)
+        self.quality.blockSignals(True)
+        index = self.quality.findData(core.video_quality())
+        self.quality.setCurrentIndex(index if index >= 0 else 0)
+        self.quality.blockSignals(False)
         self.link_summary.setText(self._link_summary())
         self.download_label.setText(str(core.download_dir()))
         self.data_label.setText(str(core.DATA_DIR))
@@ -1289,24 +1345,33 @@ class SettingsPage(QWidget):
         self.window.refresh_all()
         self.link_summary.setText(self._link_summary())
 
+    def save_quality(self):
+        value = self.quality.currentData()
+        core.set_video_quality(value)
+        self.link_summary.setText(self._link_summary())
+        self.window.refresh_library()
+
     def _link_summary(self):
         counts = {"green": 0, "yellow": 0, "red": 0}
         for item in self.window.all_items():
             entry = self.window.health_for(item)
             if entry.get("state") in counts:
                 counts[entry["state"]] += 1
+        quality = "Quality %dp." % core.video_quality()
         if not any(counts.values()):
-            return "No link checks yet. Press Check all links."
-        return "Primary: %s. Green %d, yellow %d, red %d." % (
-            core.LANES[core.source_priority()], counts["green"], counts["yellow"], counts["red"]
+            return quality + " No link checks yet. Press Test all sources."
+        return "%s Primary: %s. Green %d, yellow %d, red %d." % (
+            quality, core.LANES[core.source_priority()],
+            counts["green"], counts["yellow"], counts["red"],
         )
 
     def check_all_links(self):
-        items = self.window.all_items()
-        if not items:
+        """Test every link in every lane at once, fresh, and light them all."""
+        count = self.window.test_all()
+        if not count:
+            self.link_summary.setText("There is no item to test. Press Refresh catalogs.")
             return
-        self.link_summary.setText("Checking %d link(s)..." % len(items))
-        self.window.check_links(items)
+        self.link_summary.setText("Testing %d link(s) at %dp..." % (count, core.video_quality()))
 
     def add_repo(self):
         from PyQt6.QtWidgets import QInputDialog
@@ -1577,6 +1642,18 @@ class SourcesPanel(QDialog):
         head.addWidget(close)
         layout.addLayout(head)
 
+        # One big light for each lane, so the user sees the health at once.
+        lights = QHBoxLayout()
+        self.server_light = QLabel("")
+        self.repo_light = QLabel("")
+        for light in (self.server_light, self.repo_light):
+            light.setTextFormat(Qt.TextFormat.RichText)
+            light.setWordWrap(True)
+            light.setMinimumHeight(52)
+        lights.addWidget(self.server_light, 1)
+        lights.addWidget(self.repo_light, 1)
+        layout.addLayout(lights)
+
         switch = QHBoxLayout()
         self.primary_btn = QPushButton()
         self.primary_btn.setObjectName("laneButton")
@@ -1593,6 +1670,19 @@ class SourcesPanel(QDialog):
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
 
+        quality_row = QHBoxLayout()
+        quality_row.addWidget(QLabel("Quality"))
+        self.quality = QComboBox()
+        for value in core.QUALITY_CHOICES:
+            self.quality.addItem("%dp" % value, value)
+        self.quality.setToolTip(
+            "Playback and downloads use this quality. If a stream does not have it, "
+            "the app takes the next quality that is there."
+        )
+        self.quality.currentIndexChanged.connect(self.save_quality)
+        quality_row.addWidget(self.quality, 1)
+        layout.addLayout(quality_row)
+
         self.installed_label = QLabel("Installed")
         layout.addWidget(self.installed_label)
         self.installed = QListWidget()
@@ -1606,8 +1696,9 @@ class SourcesPanel(QDialog):
         layout.addWidget(self.repos)
 
         row = QHBoxLayout()
-        check = QPushButton("Check links")
-        check.clicked.connect(lambda: self.window.check_links(self.window.all_items(), self.refresh))
+        check = QPushButton("Test all")
+        check.setToolTip("Test every link in both lanes at once")
+        check.clicked.connect(self.test_all)
         settings = QPushButton("Settings")
         settings.clicked.connect(lambda: (self.accept(), self.window.go_to("settings")))
         row.addWidget(check)
@@ -1615,6 +1706,18 @@ class SourcesPanel(QDialog):
         row.addStretch(1)
         layout.addLayout(row)
         self.refresh()
+
+    def test_all(self):
+        """Test every item in both lanes and light them all."""
+        count = self.window.test_all()
+        self.hint.setText(
+            "Testing %d link(s) at %dp..." % (count, core.video_quality())
+            if count else "There is no item to test. Press Refresh catalogs."
+        )
+
+    def save_quality(self):
+        core.set_video_quality(self.quality.currentData())
+        self.window.refresh_library()
 
     def swap_primary(self):
         self.swap()
@@ -1644,6 +1747,13 @@ class SourcesPanel(QDialog):
             "Tap a lane to swap it. The %s lane shows first and its link is used first. "
             "The other lane is the fallback." % core.LANES[lanes[0]]
         )
+        self.quality.blockSignals(True)
+        index = self.quality.findData(core.video_quality())
+        self.quality.setCurrentIndex(index if index >= 0 else 0)
+        self.quality.blockSignals(False)
+        lane_lights = core.lane_health(self.window.catalogs, self.window.errors)
+        self.server_light.setText(light_html("Synthetic server", lane_lights.get("server")))
+        self.repo_light.setText(light_html("Repositories", lane_lights.get("repo")))
 
         installed_ids = {x.get("id") for x in core.load_installed().get("items", [])}
         items = [item for lane in lanes for item in self.window.all_items() if core.item_lane(item) == lane]
@@ -1858,9 +1968,13 @@ class MainWindow(QMainWindow):
         text = "%s: %s" % (STATE_NAMES.get(state, state), entry.get("reason") or "")
         if entry.get("size"):
             text += "  %s" % human_bytes(entry["size"])
+        if entry.get("height"):
+            text += "  %dp" % entry["height"]
+        if entry.get("qualityNote"):
+            text += "  " + entry["qualityNote"]
         return text
 
-    def check_links(self, items, on_done=None):
+    def check_links(self, items, on_done=None, force=False):
         items = [item for item in items if item]
         if not items:
             return
@@ -1868,9 +1982,20 @@ class MainWindow(QMainWindow):
             self._health_callbacks.append(on_done)
         if self._health_worker and self._health_worker.isRunning():
             return
-        self._health_worker = HealthWorker(items)
+        self._health_worker = HealthWorker(items, force=force)
         self._health_worker.finished_ok.connect(self._health_ready)
         self._health_worker.start()
+
+    def test_all(self):
+        """Test every link in every lane at once. Return how many were queued."""
+        items = self.all_items()
+        self.check_links(items, self._after_test_all, force=True)
+        return len(items)
+
+    def _after_test_all(self):
+        self.settings_page.refresh()
+        if self.source_panel.isVisible():
+            self.source_panel.refresh()
 
     def _health_ready(self, result):
         self.health.update(result or {})
@@ -1989,7 +2114,8 @@ class MainWindow(QMainWindow):
             return QUrl.fromLocalFile(path).toString()
         found = core.resolve_item_stream(item)
         if found:
-            return media.best_media_url(found["source"]) or found["link"]
+            wanted = core.video_quality()
+            return media.best_media_url(found["source"], wanted) or found["link"]
         return item_download_url(item)
 
     def play_items(self, items):

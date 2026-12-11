@@ -328,8 +328,18 @@
   <main>
     <div class="toolbar">
       <input type="search" id="search" placeholder="Search all sources..." />
+      <select id="quality" title="Playback and download quality">
+        <option value="320">320p</option>
+        <option value="360">360p</option>
+        <option value="480">480p</option>
+        <option value="540">540p</option>
+        <option value="720" selected>720p</option>
+        <option value="1080">1080p</option>
+        <option value="1440">1440p</option>
+        <option value="2160">2160p</option>
+      </select>
       <button class="btn secondary" id="reload">Reload</button>
-      <button class="btn secondary" id="checkLinks">Check links</button>
+      <button class="btn secondary" id="checkLinks">Test all</button>
       <button class="btn secondary" id="export">Export installed</button>
       <span class="info" id="info"></span>
     </div>
@@ -377,11 +387,16 @@
     document.getElementById("search").addEventListener("input", render);
     document.getElementById("reload").addEventListener("click", loadAll);
     document.getElementById("checkLinks").addEventListener("click", async () => {
-      const items = allItems().map(it => ({ id: it.id, name: it.name, url: it.url || it.jarUrl, streamUrl: it.streamUrl || "" }));
-      if (items.length === 0) return;
-      document.getElementById("info").textContent = "Checking " + items.length + " link(s)...";
-      await fetch("/api/health", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ items }) });
+      document.getElementById("info").textContent = "Testing every link in both lanes...";
+      const r = await fetch("/api/test-all", { method:"POST" });
+      const d = await r.json().catch(() => ({}));
       await loadHealth();
+      render();
+      document.getElementById("info").textContent = "Tested " + (d.checked || 0) + " link(s).";
+    });
+    document.getElementById("quality").addEventListener("change", async (e) => {
+      await fetch("/api/quality", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ quality: Number(e.target.value) }) });
+      settings.quality = Number(e.target.value);
       render();
     });
     document.getElementById("export").addEventListener("click", () => { window.location = "/api/export/installed"; });
@@ -441,13 +456,21 @@
     async function loadFavorites() { const r = await fetch("/api/favorites"); favorites = await r.json(); }
     async function loadRecents() { const r = await fetch("/api/recents"); recents = await r.json(); }
     async function loadDownloads() { const r = await fetch("/api/downloads"); const d = await r.json(); downloads = d.downloads || []; }
-    async function loadSettings() { const r = await fetch("/api/settings"); settings = await r.json(); }
+    async function loadSettings() {
+      const r = await fetch("/api/settings");
+      settings = await r.json();
+      const quality = document.getElementById("quality");
+      if (settings.quality) quality.value = String(settings.quality);
+    }
     async function loadHealth() { const r = await fetch("/api/health"); const d = await r.json(); health = d.health || {}; }
 
     function healthState(id) {
       const entry = health[id] || {};
       const state = entry.state || "unknown";
-      return { state, label: (STATE_NAMES[state] || state) + ": " + (entry.reason || "") + (entry.size ? " " + mb(entry.size) : "") };
+      let extra = entry.size ? " " + mb(entry.size) : "";
+      if (entry.height) extra += " " + entry.height + "p";
+      if (entry.qualityNote) extra += " (" + entry.qualityNote + ")";
+      return { state, label: (STATE_NAMES[state] || state) + ": " + (entry.reason || "") + extra };
     }
     function mb(bytes) {
       const n = Number(bytes) || 0;
@@ -533,7 +556,7 @@
         await loadFavorites(); render();
       }));
       container.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", async () => {
-        await fetch("/api/download", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url: b.dataset.dl, name: b.dataset.name, sha256: b.dataset.sha})});
+        await fetch("/api/download", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url: b.dataset.dl, name: b.dataset.name, sha256: b.dataset.sha, quality: Number(document.getElementById("quality").value)})});
         await loadDownloads();
         document.querySelector('[data-tab="downloads"]').click();
       }));

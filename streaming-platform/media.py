@@ -22,6 +22,12 @@ USER_AGENT = (
 PAGE_LIMIT = 600_000
 MAX_SEGMENTS = 5000
 
+# Video quality the user can pick. 320 is the lowest.
+QUALITY_CHOICES = (320, 360, 480, 540, 720, 1080, 1440, 2160)
+DEFAULT_QUALITY = 720
+MIN_QUALITY = QUALITY_CHOICES[0]
+MAX_QUALITY = QUALITY_CHOICES[-1]
+
 HLS_EXTS = (".m3u8",)
 DASH_EXTS = (".mpd",)
 FILE_EXTS = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".ts", ".flv", ".m4v")
@@ -200,17 +206,17 @@ def resolve_media(url, timeout=15, depth=2):
     return None
 
 
-def best_media_url(source):
-    """Return the link a player should open. For HLS pick the best variant."""
+def best_media_url(source, quality=DEFAULT_QUALITY):
+    """Return the link a player should open at the quality the user wants."""
     if not source:
         return ""
     if source.get("kind") != "hls":
         return source["url"]
     try:
-        text, final = fetch_text(source["url"], timeout=15)
-        variant = pick_variant(parse_hls(text, final))
+        choice = hls_choice(source["url"], quality)
     except Exception:
         return source["url"]
+    variant = choice.get("variant")
     return variant["url"] if variant else source["url"]
 
 
@@ -282,20 +288,79 @@ def pick_variant(playlist):
     return max(variants, key=lambda v: (v.get("height") or 0, v.get("bandwidth") or 0))
 
 
-def hls_playlist(url, timeout=15):
+def normalise_quality(value, default=DEFAULT_QUALITY):
+    """Return a quality the app can use. Snap a value to the nearest step."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    if number <= MIN_QUALITY:
+        return MIN_QUALITY
+    if number >= MAX_QUALITY:
+        return MAX_QUALITY
+    return min(QUALITY_CHOICES, key=lambda q: (abs(q - number), q))
+
+
+def quality_label(quality):
+    return "%dp" % normalise_quality(quality)
+
+
+def choose_variant(playlist, quality=None):
+    """Pick the variant for a wanted quality. Return (variant, note).
+
+    The exact height wins. If it is not there, the app takes the closest
+    height below it. If nothing is below, it takes the closest height above.
+    The note tells the user what happened, so a download still starts.
+    """
+    variants = [v for v in playlist.get("variants") or [] if v.get("url")]
+    if not variants:
+        return None, ""
+    if quality is None:
+        return pick_variant(playlist), ""
+    wanted = normalise_quality(quality)
+    exact = [v for v in variants if (v.get("height") or 0) == wanted]
+    if exact:
+        return exact[0], ""
+    below = [v for v in variants if 0 < (v.get("height") or 0) < wanted]
+    if below:
+        pick = max(below, key=lambda v: (v.get("height") or 0, v.get("bandwidth") or 0))
+        return pick, "%dp is not here. You get %dp, the next quality below." % (
+            wanted, pick.get("height") or 0)
+    above = [v for v in variants if (v.get("height") or 0) > wanted]
+    if above:
+        pick = min(above, key=lambda v: (v.get("height") or 0, -(v.get("bandwidth") or 0)))
+        return pick, "%dp is not here. You get %dp, the lowest quality above." % (
+            wanted, pick.get("height") or 0)
+    pick = max(variants, key=lambda v: v.get("bandwidth") or 0)
+    return pick, "This stream does not name its quality. You get its best link."
+
+
+def hls_choice(url, quality=None, timeout=15):
+    """Follow a master playlist to the media playlist for one quality.
+
+    Return {"url", "playlist", "variant", "note"}.
+    """
+    text, final = fetch_text(url, timeout=timeout)
+    playlist = parse_hls(text, final)
+    chosen, note = None, ""
+    for _ in range(3):
+        if playlist["segments"] or not playlist["variants"]:
+            break
+        chosen, note = choose_variant(playlist, quality)
+        if not chosen:
+            break
+        text, final = fetch_text(chosen["url"], timeout=timeout)
+        playlist = parse_hls(text, final)
+    return {"url": final, "playlist": playlist, "variant": chosen, "note": note}
+
+
+def hls_playlist(url, timeout=15, quality=None):
     """Load a playlist and follow a master playlist to the media playlist.
 
     Return (media_playlist_url, playlist).
     """
-    text, final = fetch_text(url, timeout=timeout)
-    playlist = parse_hls(text, final)
-    for _ in range(3):
-        if playlist["segments"] or not playlist["variants"]:
-            break
-        variant = pick_variant(playlist)
-        text, final = fetch_text(variant["url"], timeout=timeout)
-        playlist = parse_hls(text, final)
-    return final, playlist
+    choice = hls_choice(url, quality, timeout=timeout)
+    return choice["url"], choice["playlist"]
 
 
 def _segment_sizes(urls, timeout=12, workers=8):
@@ -332,58 +397,84 @@ def _dash_bandwidth(text):
 # Exact size
 # ---------------------------------------------------------------------------
 
-def probe_size(source, timeout=20):
-    """Return {"size", "exact", "note"} for a media source."""
+def _size_info(size=0, exact=False, note="", height=0, quality_note="", media_url=""):
+    return {
+        "size": int(size or 0),
+        "exact": bool(exact),
+        "note": note,
+        "height": int(height or 0),
+        "qualityNote": quality_note,
+        "media_url": media_url,
+    }
+
+
+def probe_size(source, timeout=20, quality=None):
+    """Return the size of one media source at the wanted quality.
+
+    Return {"size", "exact", "note", "height", "qualityNote", "media_url"}.
+    """
     kind = source.get("kind") or "file"
-    url = source.get("url") or ""
+    url = source.get("media_url") or source.get("url") or ""
     if kind == "file":
         size = file_size(url, timeout=timeout)
-        return {"size": size, "exact": bool(size), "note": "" if size else "The server did not give a size"}
+        return _size_info(
+            size, bool(size),
+            "" if size else "The server did not give a size",
+            media_url=url,
+        )
     if kind == "dash":
         try:
             text, _final = fetch_text(url, timeout=timeout)
         except Exception:
-            return {"size": 0, "exact": False, "note": "Could not read this stream"}
+            return _size_info(note="Could not read this stream", media_url=url)
         duration = _iso_duration(text)
         bandwidth = _dash_bandwidth(text)
         if duration and bandwidth:
-            return {
-                "size": int(duration * bandwidth / 8),
-                "exact": False,
-                "note": "This is an estimate for this stream",
-            }
-        return {"size": 0, "exact": False, "note": "This stream did not give a size"}
+            return _size_info(
+                int(duration * bandwidth / 8), False,
+                "This is an estimate for this stream", media_url=url,
+            )
+        return _size_info(note="This stream did not give a size", media_url=url)
     try:
-        _url, playlist = hls_playlist(url, timeout=timeout)
+        choice = hls_choice(url, quality, timeout=timeout)
     except Exception:
-        return {"size": 0, "exact": False, "note": "Could not read this stream"}
+        return _size_info(note="Could not read this stream", media_url=url)
+    playlist = choice["playlist"]
+    height = (choice.get("variant") or {}).get("height") or 0
+    quality_note = choice.get("note") or ""
+    media_url = choice["url"]
     segments = playlist["segments"][:MAX_SEGMENTS]
     if playlist["encrypted"]:
-        return {"size": 0, "exact": False, "note": "This stream is encrypted"}
+        return _size_info(note="This stream is encrypted", height=height,
+                          quality_note=quality_note, media_url=media_url)
     if not segments:
-        return {"size": 0, "exact": False, "note": "This stream has no parts"}
+        return _size_info(note="This stream has no parts", height=height,
+                          quality_note=quality_note, media_url=media_url)
     sizes = _segment_sizes([s["url"] for s in segments], timeout=timeout)
     known = [s for s in sizes if s]
     total = sum(known)
     if len(known) == len(sizes) and total:
-        return {"size": total, "exact": True, "note": ""}
+        return _size_info(total, True, height=height,
+                          quality_note=quality_note, media_url=media_url)
     duration = sum(s["duration"] for s in segments)
     if duration and known:
         average = total / len(known)
-        return {
-            "size": int(average * len(segments)),
-            "exact": False,
-            "note": "Some parts did not give a size, so this is an estimate",
-        }
+        return _size_info(
+            int(average * len(segments)), False,
+            "Some parts did not give a size, so this is an estimate",
+            height=height, quality_note=quality_note, media_url=media_url,
+        )
     if total:
-        return {"size": total, "exact": False, "note": "Some parts did not give a size"}
-    return {"size": 0, "exact": False, "note": "This stream did not give a size"}
+        return _size_info(total, False, "Some parts did not give a size",
+                          height=height, quality_note=quality_note, media_url=media_url)
+    return _size_info(note="This stream did not give a size", height=height,
+                      quality_note=quality_note, media_url=media_url)
 
 
-def probe_url(url, timeout=20):
+def probe_url(url, timeout=20, quality=None):
     """Find the media behind a link and return its size info and source."""
     source = resolve_media(url, timeout=timeout) or {"url": url, "kind": "file", "page": url}
-    info = probe_size(source, timeout=timeout)
+    info = probe_size(source, timeout=timeout, quality=quality)
     info["source"] = source
     return info
 
@@ -392,12 +483,15 @@ def probe_url(url, timeout=20):
 # HLS download
 # ---------------------------------------------------------------------------
 
-def download_hls(source, dest, on_progress=None, cancelled=None, timeout=30):
-    """Download every HLS segment into one file. Return the final path."""
+def download_hls(source, dest, on_progress=None, cancelled=None, timeout=30, quality=None):
+    """Download every HLS segment of one quality into a file. Return the path."""
     dest = Path(dest)
     if dest.suffix.lower() not in (".mp4", ".ts"):
         dest = dest.with_suffix(".mp4")
-    playlist_url, playlist = hls_playlist(source["url"], timeout=timeout)
+    choice = hls_choice(
+        source.get("media_url") or source["url"], quality, timeout=timeout
+    )
+    playlist_url, playlist = choice["url"], choice["playlist"]
     if playlist["encrypted"]:
         raise ValueError("This stream is encrypted, so it can stream but not download")
     segments = playlist["segments"]

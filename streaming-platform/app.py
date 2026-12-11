@@ -71,6 +71,11 @@ LANES = {
     "repo": "CloudStream repositories",
 }
 DEFAULT_SOURCE_PRIORITY = "server"
+
+# Video quality the user picks. Playback and downloads both use it.
+DEFAULT_QUALITY = media.DEFAULT_QUALITY
+QUALITY_CHOICES = list(media.QUALITY_CHOICES)
+
 SOURCE_LANE = {
     "synthetiq": "server",
     "generic": "server",
@@ -100,6 +105,7 @@ def load_settings():
     s.setdefault("dns_mode", DEFAULT_DNS_MODE)
     s.setdefault("dns_custom", "")
     s.setdefault("source_priority", DEFAULT_SOURCE_PRIORITY)
+    s["quality"] = media.normalise_quality(s.get("quality"), DEFAULT_QUALITY)
     return s
 
 
@@ -191,6 +197,20 @@ def set_source_priority(lane):
     s["source_priority"] = lane
     save_settings(s)
     return ordered_lanes()
+
+
+def video_quality():
+    """Return the quality the user picked for playback and downloads."""
+    return media.normalise_quality(load_settings().get("quality"), DEFAULT_QUALITY)
+
+
+def set_video_quality(value):
+    """Save one quality from 320 up. Return the value the app will use."""
+    quality = media.normalise_quality(value, DEFAULT_QUALITY)
+    s = load_settings()
+    s["quality"] = quality
+    save_settings(s)
+    return quality
 
 
 def ordered_lanes():
@@ -963,12 +983,16 @@ def cached_health(item, ttl=HEALTH_TTL):
     with _HEALTH_LOCK:
         entry = _HEALTH.get(health_key(item))
     if entry and time.time() - float(entry.get("ts") or 0) < ttl:
+        # A size from another quality is not the size the user asked for.
+        if entry.get("quality") not in (None, video_quality()):
+            return None
         return dict(entry)
     return None
 
 
-def _health_result(item, state, reason, link="", size=0, source=None):
+def _health_result(item, state, reason, link="", size=0, source=None, height=0, quality_note=""):
     playable = bool(source)
+    wanted = video_quality()
     return {
         "id": health_key(item),
         "link": link,
@@ -977,7 +1001,10 @@ def _health_result(item, state, reason, link="", size=0, source=None):
         "reason": reason,
         "size": int(size or 0),
         "kind": (source or {}).get("kind", ""),
-        "stream_url": media.best_media_url(source) if source else "",
+        "stream_url": media.best_media_url(source, wanted) if source else "",
+        "quality": wanted,
+        "height": int(height or 0),
+        "qualityNote": quality_note or "",
         "playable": playable,
         "downloadable": playable and bool(size),
         "ts": time.time(),
@@ -1000,20 +1027,23 @@ def check_item(item, timeout=12, use_cache=True):
         return _health_result(
             item, "yellow", "The link works, but it holds no video link.", link
         )
-    info = media.probe_size(source, timeout=timeout)
+    info = media.probe_size(source, timeout=timeout, quality=video_quality())
     size = info.get("size") or 0
+    height = info.get("height") or 0
+    quality_note = info.get("qualityNote") or ""
     if size:
         return _health_result(
-            item, "green", "Stream and download work.", link, size, source
+            item, "green", "Stream and download work.", link, size, source,
+            height, quality_note,
         )
     return _health_result(
         item, "yellow",
         info.get("note") or "It streams, but the size is unknown.",
-        link, 0, source,
+        link, 0, source, height, quality_note,
     )
 
 
-def check_items(items, workers=6, timeout=12):
+def check_items(items, workers=6, timeout=12, use_cache=True):
     """Test many items at the same time. Return {key: result}."""
     unique = {}
     for item in items:
@@ -1024,7 +1054,10 @@ def check_items(items, workers=6, timeout=12):
     if not unique:
         return out
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(12, workers))) as pool:
-        futures = {pool.submit(check_item, item, timeout): key for key, item in unique.items()}
+        futures = {
+            pool.submit(check_item, item, timeout, use_cache): key
+            for key, item in unique.items()
+        }
         for future in concurrent.futures.as_completed(futures):
             key = futures[future]
             try:
@@ -1038,6 +1071,60 @@ def check_items(items, workers=6, timeout=12):
         _HEALTH.update(out)
     _health_save()
     return out
+
+
+def _lane_state(counts, total):
+    if counts["green"]:
+        return "green", "%d of %d links stream and download." % (counts["green"], total)
+    if counts["yellow"]:
+        return "yellow", "%d of %d links stream but have no exact size." % (counts["yellow"], total)
+    if counts["red"]:
+        return "red", "Every checked link is dead."
+    if total:
+        return "unknown", "Not checked yet."
+    return "red", "This lane has no items."
+
+
+def lane_health(catalogs, errors=None):
+    """One light for each lane, the synthetic server and the repositories."""
+    out = {}
+    for lane in LANES:
+        counts = {"green": 0, "yellow": 0, "red": 0}
+        total = 0
+        repos = 0
+        for cat in catalogs or []:
+            items = [it for it in cat.get("items") or [] if item_lane(it) == lane]
+            if not items:
+                continue
+            repos += 1
+            total += len(items)
+            for item in items:
+                entry = cached_health(item)
+                if entry and entry.get("state") in counts:
+                    counts[entry["state"]] += 1
+        state, reason = _lane_state(counts, total)
+        if not repos and errors:
+            state = "red"
+            reason = "%s did not load." % LANES[lane]
+        out[lane] = dict(counts, state=state, reason=reason, total=total, repos=repos)
+    return out
+
+
+def test_all(catalogs=None, errors=None, workers=12):
+    """Test every link in every lane at once, fresh. Return all the lights."""
+    if catalogs is None:
+        catalogs, errors = load_all_repos()
+    errors = errors or []
+    items = collect_items(catalogs)
+    results = check_items(items, workers=workers, use_cache=False)
+    return {
+        "items": len(items),
+        "checked": len(results),
+        "health": results,
+        "repos": repo_health(catalogs, errors),
+        "lanes": lane_health(catalogs, errors),
+        "quality": video_quality(),
+    }
 
 
 def repo_health(catalogs, errors):
@@ -1098,7 +1185,7 @@ def probe_download(url, timeout=20):
     of the video and not the size of the page.
     """
     try:
-        return media.probe_url(url, timeout=timeout).get("size") or 0
+        return media.probe_url(url, timeout=timeout, quality=video_quality()).get("size") or 0
     except Exception:
         return 0
 
@@ -1138,14 +1225,21 @@ def _acquire_download_slot(entry):
         time.sleep(0.1)
 
 
-def start_download(url, name, sha256=None):
+def start_download(url, name, sha256=None, quality=None):
+    """Queue one download at the quality the user picked."""
     did = str(uuid.uuid4())
+    wanted = media.normalise_quality(
+        quality if quality is not None else video_quality(), DEFAULT_QUALITY
+    )
     with DOWNLOADS_LOCK:
         DOWNLOADS[did] = {
             "id": did,
             "url": url,
             "name": name or url.split("/")[-1],
             "sha256": sha256,
+            "quality": wanted,
+            "height": 0,
+            "qualityNote": "",
             "status": "queued",
             "progress": 0,
             "total": 0,
@@ -1171,15 +1265,21 @@ def start_download(url, name, sha256=None):
                 entry["status"] = "downloading"
                 entry["startedAt"] = time.time()
 
-            # Find the real media file first, then read its exact size.
+            # Find the real media file first, then read its exact size at
+            # the quality the user picked. If that quality is not there,
+            # probe_size picks the next one and explains the choice.
             source = media.resolve_media(url) or {"url": url, "kind": "file", "page": url}
-            info = media.probe_size(source)
+            info = media.probe_size(source, quality=wanted)
             size = int(info.get("size") or 0)
+            if info.get("media_url"):
+                source["media_url"] = info["media_url"]
             with DOWNLOADS_LOCK:
                 entry["total"] = size
                 entry["exact"] = bool(info.get("exact"))
                 entry["note"] = info.get("note") or ""
                 entry["mediaKind"] = source["kind"]
+                entry["height"] = int(info.get("height") or 0)
+                entry["qualityNote"] = info.get("qualityNote") or ""
 
             if source["kind"] == "hls":
                 dest = _media_dest(url, name)
@@ -1205,7 +1305,8 @@ def start_download(url, name, sha256=None):
 
                 try:
                     final = media.download_hls(
-                        source, dest, progress, lambda: entry.get("cancel")
+                        source, dest, progress, lambda: entry.get("cancel"),
+                        quality=wanted,
                     )
                 except media.Cancelled:
                     with DOWNLOADS_LOCK:
@@ -1292,8 +1393,8 @@ def start_download(url, name, sha256=None):
     return did
 
 
-def start_bulk_downloads(items, skip_existing=True):
-    """Queue many downloads. Return started ids and skipped items with reasons."""
+def start_bulk_downloads(items, skip_existing=True, quality=None):
+    """Queue many downloads at one quality. Return started ids and skips."""
     started = []
     skipped = []
     seen = set()
@@ -1322,7 +1423,7 @@ def start_bulk_downloads(items, skip_existing=True):
                     continue
             except OSError:
                 pass
-        started.append(start_download(url, name, it.get("sha256")))
+        started.append(start_download(url, name, it.get("sha256"), quality))
     return {"started": started, "skipped": skipped}
 
 
@@ -1333,7 +1434,9 @@ def retry_failed_downloads():
                if e.get("status") in ("failed", "cancelled")]
     ids = []
     for e in old:
-        ids.append(start_download(e.get("url"), e.get("name"), e.get("sha256")))
+        ids.append(start_download(
+            e.get("url"), e.get("name"), e.get("sha256"), e.get("quality")
+        ))
         with DOWNLOADS_LOCK:
             DOWNLOADS.pop(e.get("id"), None)
     return ids
@@ -1421,7 +1524,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"downloads": list(DOWNLOADS.values())})
         elif path == "/api/health":
             with _HEALTH_LOCK:
-                self._json(200, {"health": dict(_HEALTH), "labels": HEALTH_LABELS})
+                self._json(200, {
+                    "health": dict(_HEALTH),
+                    "labels": HEALTH_LABELS,
+                    "quality": video_quality(),
+                    "choices": QUALITY_CHOICES,
+                })
         elif path == "/api/network":
             self._json(200, {
                 "dns": {"mode": dns_mode(), "server": dns_server() or "system", "labels": DNS_LABELS},
@@ -1496,8 +1604,15 @@ class Handler(BaseHTTPRequestHandler):
                 save_recents(d)
             self._json(200, d)
         elif path == "/api/download":
-            did = start_download(body.get("url"), body.get("name"), body.get("sha256"))
+            did = start_download(
+                body.get("url"), body.get("name"), body.get("sha256"),
+                body.get("quality"),
+            )
             self._json(200, {"id": did})
+        elif path == "/api/quality":
+            self._json(200, {"ok": True, "quality": set_video_quality(body.get("quality"))})
+        elif path == "/api/test-all":
+            self._json(200, test_all())
         elif path == "/api/dns/test":
             self._json(200, check_dns(body.get("host") or "cloudflare.com"))
         elif path == "/api/health":

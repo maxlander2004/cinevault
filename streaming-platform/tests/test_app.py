@@ -780,6 +780,119 @@ def test_primary_and_secondary_lanes(monkeypatch, tmp_path):
     assert app.source_priority() == "repo"
 
 
+def test_quality_setting(monkeypatch, tmp_path):
+    _reset_data_dir(tmp_path, monkeypatch)
+    assert app.video_quality() == 720
+    assert app.set_video_quality(1080) == 1080
+    assert app.load_settings()["quality"] == 1080
+    assert app.set_video_quality(100) == 320
+    assert app.set_video_quality(5000) == 2160
+    assert app.set_video_quality("nonsense") == 720
+    assert app.video_quality() == 720
+
+
+def test_choose_variant_takes_the_next_quality():
+    playlist = media.parse_hls(
+        "#EXTM3U\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720\nhigh.m3u8\n",
+        "https://example.com/master.m3u8",
+    )
+    variant, note = media.choose_variant(playlist, 720)
+    assert variant["height"] == 720 and note == ""
+    # Nothing above 720, so the app takes the highest lower quality.
+    variant, note = media.choose_variant(playlist, 1080)
+    assert variant["height"] == 720
+    assert "1080p is not here" in note and "720p" in note
+    # 480 is not there either: the next quality below is 360.
+    variant, note = media.choose_variant(playlist, 480)
+    assert variant["height"] == 360
+    assert "next quality below" in note
+    # A lower wanted quality with nothing below goes one step up.
+    variant, note = media.choose_variant(playlist, 320)
+    assert variant["height"] == 360
+    assert "lowest quality above" in note
+
+
+def test_light_size_follows_the_chosen_quality(monkeypatch, tmp_path):
+    httpd, base = _media_server(monkeypatch, tmp_path)
+    try:
+        app.set_video_quality(360)
+        info = media.probe_url(base + "/master.m3u8", quality=360)
+        assert info["height"] == 360
+        assert info["size"] == 800, info
+        health = app.check_items(
+            [{"id": "hls", "name": "HLS", "streamUrl": base + "/master.m3u8"}],
+            use_cache=False,
+        )
+        assert health["hls"]["height"] == 360, health["hls"]
+        assert health["hls"]["size"] == 800, health["hls"]
+        # A light from one quality is not reused for another quality.
+        assert app.cached_health({"id": "hls"}) is not None
+        app.set_video_quality(720)
+        assert app.cached_health({"id": "hls"}) is None
+    finally:
+        httpd.shutdown()
+
+
+def test_hls_download_uses_the_chosen_quality(monkeypatch, tmp_path):
+    httpd, base = _media_server(monkeypatch, tmp_path)
+    try:
+        did = app.start_download(base + "/master.m3u8", "low", quality=360)
+        _wait_finished([did])
+        with app.DOWNLOADS_LOCK:
+            entry = dict(app.DOWNLOADS[did])
+        assert entry["status"] == "done", entry.get("error")
+        assert entry["height"] == 360, entry
+        assert entry["quality"] == 360, entry
+        assert entry["total"] == 800, entry
+        assert entry["qualityNote"] == "", entry
+        path = tmp_path / "downloads" / "low.ts"
+        if not path.exists():
+            path = tmp_path / "downloads" / "low.mp4"
+        assert path.stat().st_size == 800, entry.get("path")
+    finally:
+        httpd.shutdown()
+
+
+def test_hls_download_falls_to_the_next_quality(monkeypatch, tmp_path):
+    httpd, base = _media_server(monkeypatch, tmp_path)
+    try:
+        # This stream has 360p and 720p only. Ask for 1080p.
+        did = app.start_download(base + "/master.m3u8", "next", quality=1080)
+        _wait_finished([did])
+        with app.DOWNLOADS_LOCK:
+            entry = dict(app.DOWNLOADS[did])
+        assert entry["status"] == "done", entry.get("error")
+        assert entry["height"] == 720, entry
+        assert entry["total"] == HLS_TOTAL, entry
+        assert "1080p is not here" in entry["qualityNote"], entry
+    finally:
+        httpd.shutdown()
+
+
+def test_lane_health_has_a_light_for_each_side(monkeypatch, tmp_path):
+    _reset_data_dir(tmp_path, monkeypatch)
+    catalogs = [
+        {"sourceUrl": "https://s.example/repo.json", "items": [
+            {"id": "s:1", "name": "S1", "sourceType": "synthetiq"}]},
+        {"sourceUrl": "https://r.example/repo.json", "items": [
+            {"id": "r:1", "name": "R1", "sourceType": "cloudstream"}]},
+    ]
+    with app._HEALTH_LOCK:
+        app._HEALTH.clear()
+        app._HEALTH["s:1"] = {"state": "green", "ts": time.time()}
+        app._HEALTH["r:1"] = {"state": "red", "ts": time.time()}
+    lanes = app.lane_health(catalogs, [])
+    assert lanes["server"]["state"] == "green", lanes["server"]
+    assert lanes["server"]["total"] == 1
+    assert lanes["repo"]["state"] == "red", lanes["repo"]
+    # A repository that does not load lights the lane red.
+    lanes = app.lane_health([], [{"url": "https://bad.example/repo.json", "error": "404"}])
+    assert lanes["server"]["state"] == "red"
+    assert lanes["repo"]["state"] == "red"
+
+
 def test_repo_health_summary(monkeypatch, tmp_path):
     _reset_data_dir(tmp_path, monkeypatch)
     catalog = {

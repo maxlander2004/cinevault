@@ -93,7 +93,9 @@ assert "Test DNS" in buttons, "Settings has no DNS test button: %r" % buttons
 assert settings.dns_result.text(), "Settings does not say which DNS the app uses"
 assert "Connect VPN" in buttons, "Settings has no VPN button: %r" % buttons
 assert settings.vpn_connect.isEnabled() is False or core.warp_cli(), "VPN connect enabled without WARP"
-assert "Check all links" in buttons, "Settings has no link check button: %r" % buttons
+assert "Test all sources" in buttons, "Settings has no test-all button: %r" % buttons
+assert settings.quality.count() == len(core.QUALITY_CHOICES), "wrong quality choices"
+assert settings.quality.currentData() == core.video_quality(), "quality box shows the wrong value"
 
 # ---------------------------------------------------------------------------
 # Bulk download against a local test server
@@ -167,6 +169,9 @@ win.source_panel.swap()
 app.processEvents()
 assert core.source_priority() == before, "the lanes did not swap back"
 assert win.settings_page.priority.count() == 2, "settings has no content priority choice"
+assert win.source_panel.quality.currentData() == core.video_quality(), "sources box quality is wrong"
+assert win.source_panel.server_light.text(), "sources box has no server light"
+assert win.source_panel.repo_light.text(), "sources box has no repository light"
 
 # Every row has a light, even before a link test.
 assert not win.browse_page.results.item(0).icon().isNull(), "browse rows have no status light"
