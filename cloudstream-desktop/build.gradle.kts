@@ -7,8 +7,13 @@ plugins {
     id("org.jetbrains.compose") version "1.12.0"
 }
 
+val appVersion = providers.gradleProperty("appVersion")
+    .orElse(providers.environmentVariable("APP_VERSION"))
+    .orElse("1.6.1")
+    .get()
+
 group = "app.cloudstream.desktop"
-version = "1.5.4"
+version = appVersion
 
 kotlin {
     jvmToolchain(21)
@@ -205,7 +210,7 @@ tasks.register<Exec>("verifyRuntime") {
             ?.split(' ')
             ?.toSet()
             .orEmpty()
-        val required = listOf("java.net.http", "java.desktop", "java.scripting", "jdk.unsupported")
+        val required = listOf("java.net.http", "java.desktop", "java.scripting", "jdk.unsupported", "java.sql", "jdk.crypto.ec")
         val missing = required.filterNot { it in modules }
         require(missing.isEmpty()) {
             "Packaged runtime is missing $missing; nativeDistributions must ship those modules"
@@ -247,7 +252,7 @@ compose.desktop {
             // .deb is produced on Linux, .dmg on macOS.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "CineVault"
-            packageVersion = "1.5.4"
+            packageVersion = appVersion
 
             // jpackage builds the bundled runtime with jlink, whose default module set has no
             // java.net.http — the installer then died at launch with
@@ -261,6 +266,7 @@ compose.desktop {
 
             windows {
                 iconFile.set(project.file("assets/icon.ico"))
+                menu = true
                 menuGroup = "CineVault"
                 shortcut = true
                 dirChooser = true

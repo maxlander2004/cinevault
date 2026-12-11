@@ -1,19 +1,13 @@
 # CineVault
 
-A desktop app for browsing and watching movies and TV shows.
+Desktop client for CineVault.
 
-Built with Tauri + React + TypeScript.
+## Install
 
-## Development
+Download the `.msi` from the Releases page, double-click it, and open CineVault.
 
-```bash
-npm install
-npm run tauri dev
+## Build from source
+
 ```
-
-## Build
-
-```bash
-npm run tauri build
-```
+gradlew.bat run
 ```

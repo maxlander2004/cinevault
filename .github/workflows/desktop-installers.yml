@@ -1,0 +1,163 @@
+name: Build desktop installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publish the built installers to this tag's release (created if missing)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cloudstream-desktop
+    env:
+      APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${{ github.ref_name }}"
+          else
+            VERSION="${{ inputs.release_tag }}"
+          fi
+          VERSION="${VERSION#v}"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Ensure WiX is available
+        shell: bash
+        run: |
+          if command -v candle >/dev/null 2>&1 && command -v light >/dev/null 2>&1; then
+            echo "WiX already on PATH"
+            exit 0
+          fi
+          choco install wixtoolset -y --no-progress
+          wix_bin="$(ls -d "/c/Program Files (x86)/WiX Toolset v3."*/bin 2>/dev/null | head -1)"
+          if [ -z "$wix_bin" ]; then
+            wix_bin="$(ls -d "/c/Program Files/WiX Toolset v3."*/bin 2>/dev/null | head -1)"
+          fi
+          if [ -z "$wix_bin" ]; then
+            echo "::error::WiX Toolset 3.x is required by jpackage but was not found"
+            exit 1
+          fi
+          echo "$wix_bin" >> "$GITHUB_PATH"
+          echo "Installed WiX at $wix_bin"
+
+      - name: Test
+        run: ./gradlew test --console=plain -PappVersion=${{ env.APP_VERSION }}
+        shell: bash
+
+      - name: Build app image
+        run: ./gradlew createDistributable --console=plain -PappVersion=${{ env.APP_VERSION }}
+        shell: bash
+
+      - name: Smoke launch packaged app
+        shell: pwsh
+        run: |
+          $exe = "build/compose/binaries/main/app/CineVault/CineVault.exe"
+          if (-not (Test-Path $exe)) { throw "packaged app image not found at $exe" }
+          $out = "build/smoke-stdout.log"
+          $err = "build/smoke-stderr.log"
+          $proc = Start-Process -FilePath $exe -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          Start-Sleep -Seconds 15
+          if ($proc.HasExited) {
+            Write-Host "=== stdout ==="; Get-Content $out -ErrorAction SilentlyContinue
+            Write-Host "=== stderr ==="; Get-Content $err -ErrorAction SilentlyContinue
+            throw "CineVault.exe exited early with code $($proc.ExitCode)"
+          }
+          $combined = @()
+          if (Test-Path $out) { $combined += Get-Content $out }
+          if (Test-Path $err) { $combined += Get-Content $err }
+          if ($combined -match "Exception|Error:") {
+            Write-Host "=== stdout ==="; Get-Content $out -ErrorAction SilentlyContinue
+            Write-Host "=== stderr ==="; Get-Content $err -ErrorAction SilentlyContinue
+            throw "CineVault.exe wrote an exception to its log"
+          }
+          Stop-Process -Id $proc.Id -Force
+
+      - name: Verify packaged runtime (headless render)
+        run: ./gradlew verifyRuntime --console=plain -PappVersion=${{ env.APP_VERSION }}
+        shell: bash
+
+      - name: Upload rendered frame
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-rendered-frame
+          if-no-files-found: error
+          path: cloudstream-desktop/build/rendered-frame.png
+
+      - name: Build MSI and EXE
+        run: ./gradlew :packageMsi :packageExe --console=plain -PappVersion=${{ env.APP_VERSION }}
+        shell: bash
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinevault-windows
+          if-no-files-found: error
+          path: |
+            cloudstream-desktop/build/compose/binaries/main/msi/*.msi
+            cloudstream-desktop/build/compose/binaries/main/exe/*.exe
+
+  release:
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    needs: [windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cinevault-windows
+          path: installers
+
+      - name: Publish installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            VERSION="${TAG#v}"
+            gh release create "$TAG" --title "CineVault Desktop $VERSION" --generate-notes --verify-tag \
+              || gh release view "$TAG" >/dev/null
+          fi
+          files="$(find installers -type f \( -name '*.msi' -o -name '*.exe' \))"
+          if [ -z "$files" ]; then
+            echo "::error::No installers found in the artifact"
+            exit 1
+          fi
+          # shellcheck disable=SC2086
+          gh release upload "$TAG" $files --clobber
+
+      - name: Remove stale assets from earlier builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          keep="$(find installers -type f \( -name '*.msi' -o -name '*.exe' \) -printf '%f\n')"
+          gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null \
+            | grep -E '\.(msi|exe)$' \
+            | while read -r name; do
+            if ! printf '%s\n' "$keep" | grep -qxF "$name"; then
+              gh release delete-asset "$TAG" "$name" -y && echo "Removed stale asset $name"
+            fi
+          done

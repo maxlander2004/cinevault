@@ -1019,7 +1019,7 @@ fun UpdatesBackupSettings(
     SettingsGroup {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text("CineVault ${appVersion()}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-            Text("Current version", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text("Version", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
@@ -1138,7 +1138,7 @@ fun UpdatesBackupSettings(
     InstalledExtensionsList(extensions = ExtensionHost.loadAll(), installing = null)
 }
 
-private fun appVersion(): String = "1.5.4"
+private fun appVersion(): String = "1.6.1"
 
 // ------------------------------------------------------------------ installed extensions list
 
