@@ -137,7 +137,7 @@ class Settings {
 
     // ---------------------------------------------------------------- General
     var downloadsDir: String
-        get() = get("downloads.dir", Paths.get(System.getProperty("user.home"), "Downloads", "CloudStream").toString())
+        get() = get("downloads.dir", Paths.get(System.getProperty("user.home"), "Downloads", "CineVault").toString())
         set(value) = set("downloads.dir", value)
 
     /** How many different items download in parallel, the original's Parallel downloads. */

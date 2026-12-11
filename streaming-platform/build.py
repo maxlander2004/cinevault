@@ -22,6 +22,7 @@ PyInstaller.__main__.run([
     "--clean",
     "--windowed",
     "--add-data", "static" + os.pathsep + "static",
+    "--icon", "icon.ico",
     # QtMultimedia is imported lazily inside desktop.py, so PyInstaller does not
     # see it from the static import scan; list it explicitly so playback works.
     "--hidden-import", "PyQt6.QtMultimedia",

@@ -516,7 +516,7 @@ object Accounts {
                     donePage()
                 }
                 else -> "<html><body style=\"background:#111;color:#eee;font-family:sans-serif;padding:40px\">" +
-                    "<h2>CloudStream Desktop</h2><p>Waiting for ${provider.label}…</p></body></html>"
+                    "<h2>CineVault</h2><p>Waiting for ${provider.label}…</p></body></html>"
             }
             val bytes = answer.toByteArray(StandardCharsets.UTF_8)
             runCatching {
@@ -529,7 +529,7 @@ object Accounts {
 
         private fun donePage(): String =
             "<html><body style=\"background:#111;color:#eee;font-family:sans-serif;padding:40px\">" +
-                "<h2>CloudStream Desktop</h2><p>Signed in with ${provider.label}. " +
+                "<h2>CineVault</h2><p>Signed in with ${provider.label}. " +
                 "You can close this tab and return to the app.</p></body></html>"
 
         /** AniList sends the token after a `#`, which never reaches the server — forward it. */

@@ -35,7 +35,7 @@ fun main() {
     ) {
         MaterialTheme {
             Scaffold(
-                topBar = { TopAppBar(title = { Text("CloudStream") }) },
+                topBar = { TopAppBar(title = { Text("CineVault") }) },
                 bottomBar = {
                     NavigationBar {
                         NavigationBarItem(selected = true, onClick = {}, icon = {}, label = { Text("Home") })

@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "app.cloudstream.desktop"
-version = "1.5.3"
+version = "1.5.4"
 
 kotlin {
     jvmToolchain(21)
@@ -163,7 +163,7 @@ tasks.register<Exec>("verifyRuntime") {
     description = "Render a headless Compose frame from the packaged app image"
     dependsOn("createDistributable", "testClasses")
 
-    val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream")
+    val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/CineVault")
     val testClassesDir = layout.buildDirectory.dir("classes/kotlin/test")
     val launcher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(21)
@@ -246,8 +246,8 @@ compose.desktop {
             // .msi / .exe can only be produced on Windows (jpackage + WiX).
             // .deb is produced on Linux, .dmg on macOS.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
-            packageName = "CloudStream"
-            packageVersion = "1.5.3"
+            packageName = "CineVault"
+            packageVersion = "1.5.4"
 
             // jpackage builds the bundled runtime with jlink, whose default module set has no
             // java.net.http — the installer then died at launch with
@@ -255,13 +255,13 @@ compose.desktop {
             // downloader, subtitles and DNS-over-HTTPS all use it. Extensions add further
             // reflective JDK use, so ship every module instead of guessing per release.
             includeAllModules = true
-            description = "CloudStream Desktop"
-            vendor = "CloudStream Desktop"
+            description = "CineVault Desktop"
+            vendor = "CineVault"
             copyright = "GPL-3.0-or-later"
 
             windows {
                 iconFile.set(project.file("assets/icon.ico"))
-                menuGroup = "CloudStream"
+                menuGroup = "CineVault"
                 shortcut = true
                 dirChooser = true
                 // Stable GUID so upgrades replace the previous install instead of stacking.
@@ -270,7 +270,7 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("assets/icon.png"))
-                menuGroup = "CloudStream"
+                menuGroup = "CineVault"
             }
         }
     }
