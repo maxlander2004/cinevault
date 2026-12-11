@@ -9,7 +9,7 @@ plugins {
 
 val appVersion = providers.gradleProperty("appVersion")
     .orElse(providers.environmentVariable("APP_VERSION"))
-    .orElse("1.6.2")
+    .orElse("1.6.3")
     .get()
 
 group = "app.cloudstream.desktop"
@@ -168,14 +168,18 @@ tasks.register<Exec>("verifyRuntime") {
     description = "Render a headless Compose frame from the packaged app image"
     dependsOn("createDistributable", "testClasses")
 
-    val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/CineVault")
+    val buildAppDir = layout.buildDirectory.dir("compose/binaries/main/app")
     val testClassesDir = layout.buildDirectory.dir("classes/kotlin/test")
     val launcher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(21)
     }
 
     doFirst {
-        val image = imageDir.get().asFile
+        val base = buildAppDir.get().asFile
+        val image = listOf("CineVault", "CineVault.app")
+            .map { File(base, it) }
+            .firstOrNull { it.isDirectory }
+            ?: File(base, "CineVault")
 
         // jpackage lays the app image out differently per platform: Linux keeps the jars in
         // lib/app with lib/runtime beside them, Windows keeps both at the image root. Probe
@@ -186,11 +190,20 @@ tasks.register<Exec>("verifyRuntime") {
                 dir.listFiles { file -> file.extension == "jar" }?.isNotEmpty() == true
             }
 
-        val appDir = firstDirWithJars("lib/app", "app")
+        val appDir = firstDirWithJars("Contents/app", "Contents/Resources/app", "lib/app", "app")
             ?: error("No application jars under $image")
-        val runtime = listOf("lib/runtime", "runtime")
+        // On macOS the JRE sits under Contents/runtime/Contents/Home, while on Linux/Windows it
+        // is directly under lib/runtime or runtime.
+        val runtimeCandidates = listOf(
+            "Contents/runtime/Contents/Home",
+            "Contents/runtime",
+            "lib/runtime",
+            "runtime",
+        )
+        val runtime = runtimeCandidates
             .map { File(image, it) }
-            .firstOrNull { it.isDirectory }
+            .firstOrNull { File(it, "release").isFile }
+            ?: runtimeCandidates.map { File(image, it) }.firstOrNull { it.isDirectory }
             ?: error("Packaged runtime not found under $image")
 
         // Compose ships the jlink image without a java executable (the launcher loads libjvm
