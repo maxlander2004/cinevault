@@ -932,6 +932,7 @@ fun App() {
                         onOpen = { openItem(it) },
                         onResume = ::resumeItem,
                         onStatus = { status = it },
+                        onHome = { screen = Screen.Home; loadBrowse() },
                     )
 
                     Screen.Downloads -> DownloadsScreen(
