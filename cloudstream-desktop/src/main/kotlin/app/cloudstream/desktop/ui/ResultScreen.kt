@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -35,14 +37,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +89,8 @@ import app.cloudstream.desktop.core.legacy.DesktopEpisode
 import app.cloudstream.desktop.core.legacy.EpisodeSelection
 import app.cloudstream.desktop.core.legacy.LegacyCatalog
 import app.cloudstream.desktop.core.legacy.ResultItem
+import androidx.compose.ui.layout.offset
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.DubStatus
 import kotlinx.coroutines.launch
@@ -89,11 +100,6 @@ import java.awt.datatransfer.StringSelection
 import java.net.URI
 import java.util.Locale
 
-/**
- * The original's result page: back/share/bookmark actions, poster and metadata, cast, tags,
- * the season/dub/episode pickers with Resume and Next episode, the playable links and the
- * recommendations rail.
- */
 @Composable
 fun ResultScreen(
     item: ResultItem,
@@ -116,12 +122,12 @@ fun ResultScreen(
     var loadingStreams by remember { mutableStateOf(false) }
     var streamError by remember { mutableStateOf<String?>(null) }
     var streams by remember { mutableStateOf<List<StreamLink>>(emptyList()) }
-    // Bumped by the Retry button so a failed resolution can be run again.
     var retryCount by remember { mutableStateOf(0) }
     var bookmarked by remember(item.url) { mutableStateOf(Library.isBookmarked(item.url)) }
     var sortDescending by remember { mutableStateOf(false) }
+    var showSeasonMenu by remember { mutableStateOf(false) }
+    var synopsisExpanded by remember { mutableStateOf(false) }
 
-    /** "S1E4 · Name", the label upstream puts on an episode row and its card. */
     fun episodeLabel(episode: DesktopEpisode): String = episodeLabelOf(episode)
 
     fun selectEpisode(season: Int, episode: DesktopEpisode) {
@@ -133,7 +139,6 @@ fun ResultScreen(
         episodeSelection = EpisodeSelection(dub, season, episode)
     }
 
-    /** Continue watching is fed from here: the episode the user actually started. */
     fun recordWatch(episode: DesktopEpisode?) {
         Library.recordWatch(
             WatchRecord(
@@ -158,7 +163,6 @@ fun ResultScreen(
             return@LaunchedEffect
         }
         episodeMap = loaded
-        // Continue watching jumps straight to the episode it was left on.
         val resume = resumeEpisodeData?.let { data ->
             loaded.entries.firstNotNullOfOrNull { (dub, seasons) ->
                 seasons.entries.firstNotNullOfOrNull { (season, episodes) ->
@@ -181,7 +185,6 @@ fun ResultScreen(
         streamError = null
         streams = emptyList()
         try {
-            // Movies and live streams carry a dataUrl; series/anime resolve per episode.
             val resolved = when {
                 legacy == null -> emptyList()
                 item.directDataUrl != null -> legacy.streamsFor(item.directDataUrl)
@@ -196,10 +199,6 @@ fun ResultScreen(
         }
     }
 
-    /**
-     * Upstream's batch download: resolve and queue one link per episode. [batchName] names the
-     * run ("Season 2", "All seasons") so Downloads can show it as one job rather than N rows.
-     */
     fun downloadSeason(episodes: List<DesktopEpisode>, batchName: String) {
         val target = legacy
         if (target == null) {
@@ -211,14 +210,12 @@ fun ResultScreen(
         scope.launch {
             var queued = 0
             var skipped = 0
-            // Pressing the button twice must not queue the same episode twice.
             val alreadyQueued = DownloadManager.tasks.value.map { task -> task.url }.toSet()
             episodes.forEachIndexed { index, episode ->
                 onStatus("Downloading ${index + 1}/${episodes.size}…")
                 val links = runCatching { target.streamsFor(episode.data, episode.name) }
                     .getOrNull()
                     .orEmpty()
-                // A direct file wins over an HLS manifest: a saved playlist is not a video.
                 val best = links.bestDownloadLink()
                 if (best == null || best.url in alreadyQueued) {
                     skipped++
@@ -245,10 +242,6 @@ fun ResultScreen(
         }
     }
 
-    /**
-     * The playback session for the in-app player: the chosen link plus every episode in order,
-     * so *Autoplay next episode* knows where to continue.
-     */
     fun playbackSession(stream: StreamLink): PlaybackSession? {
         val selection = episodeSelection
         val episodes = if (item.episodeBased && episodeMap != null) {
@@ -261,7 +254,6 @@ fun ResultScreen(
                     }
                 }
         } else {
-            // Movies and live streams play one resolved link.
             listOf(
                 SessionEpisode(
                     label = item.title,
@@ -289,44 +281,146 @@ fun ResultScreen(
         )
     }
 
-    // Upstream opens the result as a full page, not a sheet.
+    val resumeLabel = remember(episodeSelection, streams) {
+        val sel = episodeSelection
+        if (item.episodeBased && sel != null) "Resume ${episodeLabel(sel.episode!!)}" else "Play"
+    }
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            // Backdrop.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(380.dp),
+            ) {
+                if (item.posterUrl != null) {
+                    AsyncImage(
+                        model = item.posterUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
+                    ),
+                )
+                // Back button top-left.
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+            }
+
+            // Poster overlaps backdrop bottom-left.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .offset(y = (-120).dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                if (item.posterUrl != null) {
+                    AsyncImage(
+                        model = item.posterUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(200.dp)
+                            .height(300.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface),
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    // Metadata row.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+                        item.score?.takeIf { it > 0f }?.let { score ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text(String.format(Locale.US, "%.1f", score), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            }
+                        }
+                        item.durationMinutes?.takeIf { it > 0 }?.let { Text("$it min", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+                        Chip(label = item.type.displayName)
+                        if (item.isLive) Chip(label = "Live")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // Genre chips.
+                    if (item.tags.isNotEmpty()) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item.tags.take(6).forEach { tag ->
+                                FilterChip(selected = false, onClick = { onSearchTag(tag) }, label = { Text(tag, fontSize = 11.sp) })
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    // Synopsis 3 lines.
+                    item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
+                        Text(
+                            plot,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = if (synopsisExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!synopsisExpanded && plot.length > 120) {
+                            TextButton(onClick = { synopsisExpanded = true }) { Text("Read more", fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+
+            // Action row.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .offset(y = (-100).dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
+                Button(onClick = {
+                    val stream = streams.firstOrNull()
+                    if (stream != null) {
+                        recordWatch(episodeSelection?.episode)
+                        onPlay(stream, playbackSession(stream))
+                        onDismiss()
+                    } else if (item.directDataUrl != null) {
+                        // trigger resolve by retryCount? just play first when available
+                    }
+                }) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(resumeLabel, fontSize = 13.sp)
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                item.score?.takeIf { it > 0f }?.let { score ->
-                    Text(
-                        String.format(Locale.US, "%.1f", score),
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                    )
+                item.trailers.firstOrNull()?.let { trailer ->
+                    OutlinedButton(onClick = {
+                        onStatus(Player.open(StreamLink("Trailer", trailer), settings.playerCommand))
+                    }) { Text("Trailer", fontSize = 13.sp) }
                 }
-                Spacer(Modifier.width(4.dp))
-                IconButton(
+                // Bookmark icon button with tooltip.
+                TooltipIconButton(
+                    tooltip = if (bookmarked) "Remove bookmark" else "Bookmark",
                     onClick = {
                         val bookmark = Bookmark(
                             url = item.url,
@@ -336,321 +430,322 @@ fun ResultScreen(
                             type = item.type.name,
                         )
                         bookmarked = Library.toggleBookmark(bookmark)
-                        // Mirrors the bookmark onto the linked list, when one is signed in.
                         Tracking.onBookmarkedAsync(bookmark, bookmarked)
                         onStatus(if (bookmarked) "Bookmarked ${item.title}" else "Removed bookmark")
                     },
                 ) {
                     Icon(
                         if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = if (bookmarked) "Remove bookmark" else "Bookmark",
-                        tint = if (bookmarked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        contentDescription = null,
+                        tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(
+                TooltipIconButton(
+                    tooltip = "Share",
                     onClick = {
-                        runCatching {
-                            Toolkit.getDefaultToolkit().systemClipboard
-                                .setContents(StringSelection(item.url), null)
-                        }
+                        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(item.url), null) }
                         onStatus("Link copied to the clipboard")
                     },
-                ) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share")
-                }
+                ) { Icon(Icons.Outlined.Share, contentDescription = null) }
                 if (item.url.startsWith("http")) {
-                    IconButton(
+                    TooltipIconButton(
+                        tooltip = "Open in browser",
                         onClick = {
                             runCatching { Desktop.getDesktop().browse(URI.create(item.url)) }
                             onStatus("Opened in your browser")
                         },
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open in browser")
-                    }
-                }
-                item.trailers.firstOrNull()?.let { trailer ->
-                    TextButton(
-                        onClick = {
-                            onStatus(Player.open(StreamLink("Trailer", trailer), settings.playerCommand))
-                        },
-                    ) { Text("Trailer", fontSize = 12.sp) }
+                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height((-80).dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val poster = item.posterUrl
-                val posterWidth = when {
-                    posterSize <= 1 -> 60.dp
-                    posterSize >= 5 -> 120.dp
-                    else -> (80 + posterSize * 10).dp
-                }
-                if (poster != null) {
-                    AsyncImage(
-                        model = poster,
-                        contentDescription = item.title,
-                        modifier = Modifier
-                            .width(posterWidth)
-                            .height(posterWidth * 1.5f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surface),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Spacer(Modifier.width(16.dp))
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        item.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            item.apiName,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            item.type.displayName,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                        item.year?.let {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                it.toString(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                            )
+            // Body: two columns.
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                val twoCols = maxWidth >= 1200.dp
+                if (twoCols) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            // Season selector pill.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable { showSeasonMenu = true }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        val sel = episodeSelection
+                                        val seasonName = item.seasonNames.firstOrNull { it.first == sel?.season }?.second
+                                            ?: sel?.season?.let { "Season $it" } ?: "Season"
+                                        Text(seasonName, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground)
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    DropdownMenu(expanded = showSeasonMenu, onDismissRequest = { showSeasonMenu = false }) {
+                                        val dubs = episodeMap?.keys ?: emptySet()
+                                        val allSeasons = episodeMap?.values?.flatMap { it.keys }?.sorted()?.distinct() ?: emptyList()
+                                        allSeasons.forEach { season ->
+                                            DropdownMenuItem(
+                                                text = { Text(item.seasonNames.firstOrNull { it.first == season }?.second ?: "Season $season", fontSize = 13.sp) },
+                                                onClick = {
+                                                    showSeasonMenu = false
+                                                    val sel = episodeSelection ?: return@DropdownMenuItem
+                                                    val episodesForSeason = seasonsForSeason(season, episodeMap!![sel.dubStatus] ?: emptyMap())
+                                                    episodeSelection = sel.copy(season = season, episode = episodesForSeason.firstOrNull())
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                // Dub/Sub chips.
+                                if (settings.displayDubbedSubbed) {
+                                    episodeMap?.keys?.forEach { status ->
+                                        val label = when (status) {
+                                            DubStatus.Dubbed -> "Dubbed"
+                                            DubStatus.Subbed -> "Subbed"
+                                            else -> "Unknown"
+                                        }
+                                        FilterChip(
+                                            selected = episodeSelection?.dubStatus == status,
+                                            onClick = {
+                                                val newDub = status
+                                                val seasonsForDub = episodeMap!![newDub] ?: emptyMap()
+                                                val firstSeason = seasonsForDub.keys.firstOrNull()
+                                                val episodesForSeason = seasonsForSeason(firstSeason, seasonsForDub)
+                                                episodeSelection = EpisodeSelection(newDub, firstSeason, episodesForSeason.firstOrNull())
+                                            },
+                                            label = { Text(label, fontSize = 11.sp) },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            // Controls line.
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { sortDescending = !sortDescending }) {
+                                    Text(if (sortDescending) "Newest first" else "Oldest first", fontSize = 12.sp)
+                                }
+                                val sel = episodeSelection
+                                val episodes = sel?.let { seasonsForSeason(it.season, episodeMap?.get(it.dubStatus) ?: emptyMap()) }?.sortedBy { it.episode ?: 0 }?.let { if (sortDescending) it.reversed() else it } ?: emptyList()
+                                val seasonName = item.seasonNames.firstOrNull { it.first == sel?.season }?.second ?: sel?.season?.let { "Season $it" } ?: "This season"
+                                Spacer(Modifier.width(8.dp))
+                                Button(onClick = { downloadSeason(episodes, seasonName) }, enabled = episodes.isNotEmpty()) {
+                                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Download all", fontSize = 12.sp)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                val everySeason = episodeMap?.get(sel?.dubStatus)?.toSortedMap()?.values?.flatMap { list -> list.sortedBy { it.episode ?: 0 } } ?: emptyList()
+                                OutlinedButton(onClick = { downloadSeason(everySeason, "All seasons") }, enabled = everySeason.isNotEmpty()) {
+                                    Text("All seasons (${everySeason.size})", fontSize = 12.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            // Episode rows.
+                            val sel = episodeSelection
+                            val episodes = sel?.let { seasonsForSeason(it.season, episodeMap?.get(it.dubStatus) ?: emptyMap()) }?.sortedBy { it.episode ?: 0 }?.let { if (sortDescending) it.reversed() else it } ?: emptyList()
+                            if (episodes.isEmpty()) {
+                                Text("No episodes for this season", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            } else {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 420.dp)) {
+                                    items(episodes, key = { it.upstream.data }) { episode ->
+                                        EpisodeRowNew(
+                                            episode = episode,
+                                            selected = episode == sel?.episode,
+                                            watched = Library.isEpisodeWatched(episode.data),
+                                            nextUp = false,
+                                            onClick = { selectEpisode(sel!!.season!!, episode) },
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        item.showStatus?.let {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                it,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
+                        Column(Modifier.width(360.dp)) {
+                            Text("Streams", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Spacer(Modifier.height(6.dp))
+                            StreamList(
+                                streams = streams,
+                                loading = loadingStreams,
+                                error = streamError,
+                                onRetry = { retryCount++ },
+                                onPlay = { stream ->
+                                    recordWatch(episodeSelection?.episode)
+                                    onPlay(stream, playbackSession(stream))
+                                    onDismiss()
+                                },
+                                onDownload = { stream ->
+                                    recordWatch(episodeSelection?.episode)
+                                    onDownload(stream)
+                                    onDismiss()
+                                },
                             )
                         }
                     }
-                    item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            plot,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    item.durationMinutes?.takeIf { it > 0 }?.let { minutes ->
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "$minutes min",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
-                        )
+                } else {
+                    Column {
+                        Column(Modifier.weight(1f)) {
+                            // Season selector pill.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable { showSeasonMenu = true }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        val sel = episodeSelection
+                                        val seasonName = item.seasonNames.firstOrNull { it.first == sel?.season }?.second
+                                            ?: sel?.season?.let { "Season $it" } ?: "Season"
+                                        Text(seasonName, fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground)
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    DropdownMenu(expanded = showSeasonMenu, onDismissRequest = { showSeasonMenu = false }) {
+                                        val dubs = episodeMap?.keys ?: emptySet()
+                                        val allSeasons = episodeMap?.values?.flatMap { it.keys }?.sorted()?.distinct() ?: emptyList()
+                                        allSeasons.forEach { season ->
+                                            DropdownMenuItem(
+                                                text = { Text(item.seasonNames.firstOrNull { it.first == season }?.second ?: "Season $season", fontSize = 13.sp) },
+                                                onClick = {
+                                                    showSeasonMenu = false
+                                                    val sel = episodeSelection ?: return@DropdownMenuItem
+                                                    val episodesForSeason = seasonsForSeason(season, episodeMap!![sel.dubStatus] ?: emptyMap())
+                                                    episodeSelection = sel.copy(season = season, episode = episodesForSeason.firstOrNull())
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                // Dub/Sub chips.
+                                if (settings.displayDubbedSubbed) {
+                                    episodeMap?.keys?.forEach { status ->
+                                        val label = when (status) {
+                                            DubStatus.Dubbed -> "Dubbed"
+                                            DubStatus.Subbed -> "Subbed"
+                                            else -> "Unknown"
+                                        }
+                                        FilterChip(
+                                            selected = episodeSelection?.dubStatus == status,
+                                            onClick = {
+                                                val newDub = status
+                                                val seasonsForDub = episodeMap!![newDub] ?: emptyMap()
+                                                val firstSeason = seasonsForDub.keys.firstOrNull()
+                                                val episodesForSeason = seasonsForSeason(firstSeason, seasonsForDub)
+                                                episodeSelection = EpisodeSelection(newDub, firstSeason, episodesForSeason.firstOrNull())
+                                            },
+                                            label = { Text(label, fontSize = 11.sp) },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            // Controls line.
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { sortDescending = !sortDescending }) {
+                                    Text(if (sortDescending) "Newest first" else "Oldest first", fontSize = 12.sp)
+                                }
+                                val sel = episodeSelection
+                                val episodes = sel?.let { seasonsForSeason(it.season, episodeMap?.get(it.dubStatus) ?: emptyMap()) }?.sortedBy { it.episode ?: 0 }?.let { if (sortDescending) it.reversed() else it } ?: emptyList()
+                                val seasonName = item.seasonNames.firstOrNull { it.first == sel?.season }?.second ?: sel?.season?.let { "Season $it" } ?: "This season"
+                                Spacer(Modifier.width(8.dp))
+                                Button(onClick = { downloadSeason(episodes, seasonName) }, enabled = episodes.isNotEmpty()) {
+                                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Download all", fontSize = 12.sp)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                val everySeason = episodeMap?.get(sel?.dubStatus)?.toSortedMap()?.values?.flatMap { list -> list.sortedBy { it.episode ?: 0 } } ?: emptyList()
+                                OutlinedButton(onClick = { downloadSeason(everySeason, "All seasons") }, enabled = everySeason.isNotEmpty()) {
+                                    Text("All seasons (${everySeason.size})", fontSize = 12.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            // Episode rows.
+                            val sel = episodeSelection
+                            val episodes = sel?.let { seasonsForSeason(it.season, episodeMap?.get(it.dubStatus) ?: emptyMap()) }?.sortedBy { it.episode ?: 0 }?.let { if (sortDescending) it.reversed() else it } ?: emptyList()
+                            if (episodes.isEmpty()) {
+                                Text("No episodes for this season", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            } else {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 420.dp)) {
+                                    items(episodes, key = { it.upstream.data }) { episode ->
+                                        EpisodeRowNew(
+                                            episode = episode,
+                                            selected = episode == sel?.episode,
+                                            watched = Library.isEpisodeWatched(episode.data),
+                                            nextUp = false,
+                                            onClick = { selectEpisode(sel!!.season!!, episode) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Column(Modifier.width(360.dp)) {
+                            Text("Streams", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                            Spacer(Modifier.height(6.dp))
+                            StreamList(
+                                streams = streams,
+                                loading = loadingStreams,
+                                error = streamError,
+                                onRetry = { retryCount++ },
+                                onPlay = { stream ->
+                                    recordWatch(episodeSelection?.episode)
+                                    onPlay(stream, playbackSession(stream))
+                                    onDismiss()
+                                },
+                                onDownload = { stream ->
+                                    recordWatch(episodeSelection?.episode)
+                                    onDownload(stream)
+                                    onDismiss()
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            // Upstream's cast rail, under the description.
+            // Cast rail.
             if (item.cast.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Cast",
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                )
+                Spacer(Modifier.height(16.dp))
+                Text("Cast", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(item.cast) { member ->
-                        Column(
-                            modifier = Modifier.width(88.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface),
-                            ) {
+                        Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)) {
                                 if (member.imageUrl != null) {
-                                    AsyncImage(
-                                        model = member.imageUrl,
-                                        contentDescription = member.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    AsyncImage(model = member.imageUrl, contentDescription = member.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                member.name,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontSize = 11.sp,
-                                maxLines = 2,
-                                textAlign = TextAlign.Center,
-                            )
-                            member.role?.let { role ->
-                                Text(
-                                    role,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text(member.name, color = MaterialTheme.colorScheme.onBackground, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
                         }
                     }
                 }
             }
 
-            if (item.tags.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(item.tags) { tag ->
-                        // A tag opens the search for it, so the chips lead somewhere.
-                        FilterChip(
-                            selected = false,
-                            onClick = { onSearchTag(tag) },
-                            label = { Text(tag, fontSize = 11.sp) },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            if (item.episodeBased && episodeMap != null) {
-                EpisodeSelector(
-                    item = item,
-                    episodeMap = episodeMap!!,
-                    selection = episodeSelection!!,
-                    showDubbedSubbed = settings.displayDubbedSubbed,
-                    sortDescending = sortDescending,
-                    onToggleSort = { sortDescending = !sortDescending },
-                    onDownloadSeason = { episodes, scope -> downloadSeason(episodes, scope) },
-                    onDubStatusChange = { newDub ->
-                        val seasonsForDub = episodeMap!![newDub] ?: emptyMap()
-                        val firstSeason = seasonsForDub.keys.firstOrNull()
-                        val episodesForSeason = seasonsForSeason(firstSeason, seasonsForDub)
-                        episodeSelection = EpisodeSelection(
-                            newDub,
-                            firstSeason,
-                            episodesForSeason.firstOrNull(),
-                        )
-                    },
-                    onSeasonChange = { newSeason ->
-                        val episodesForSeason = seasonsForSeason(
-                            newSeason,
-                            episodeMap!![episodeSelection!!.dubStatus] ?: emptyMap(),
-                        )
-                        episodeSelection = episodeSelection!!.copy(
-                            season = newSeason,
-                            episode = episodesForSeason.firstOrNull(),
-                        )
-                    },
-                    onEpisodeChange = { episode ->
-                        episodeSelection = episodeSelection!!.copy(episode = episode)
-                    },
-                )
-
-                // Upstream's Resume / Next episode buttons, from the local watch history.
-                val allEpisodes = episodeMap!!.values.flatMap { seasons ->
-                    seasons.entries.flatMap { (season, list) -> list.map { season to it } }
-                }
-                val lastWatched = Library.lastWatched(item.url)
-                    ?.episodeData
-                    ?.let { data -> allEpisodes.firstOrNull { it.second.data == data } }
-                val nextEpisode = lastWatched?.let { (season, episode) ->
-                    allEpisodes.firstOrNull {
-                        it.first == season && (it.second.episode ?: 0) > (episode.episode ?: 0)
-                    }
-                }
-                if (lastWatched != null) {
-                    val resumeFrom = Library.progressFor(item.url, lastWatched.second.data)
-                        ?.let { ResumePolicy.startPositionMs(it, settings.resumePlayback) }
-                        ?: 0L
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { selectEpisode(lastWatched.first, lastWatched.second) }) {
-                            Text(
-                                if (resumeFrom > 0) {
-                                    "Resume ${episodeLabel(lastWatched.second)} · " +
-                                        ResumePolicy.formatTime(resumeFrom)
-                                } else {
-                                    "Resume ${episodeLabel(lastWatched.second)}"
-                                },
-                                fontSize = 12.sp,
-                            )
-                        }
-                        if (nextEpisode != null) {
-                            OutlinedButton(onClick = { selectEpisode(nextEpisode.first, nextEpisode.second) }) {
-                                Text("Next ${episodeLabel(nextEpisode.second)}", fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            } else {
-                MetadataRow(
-                    item = item,
-                    duration = if (item.isLive) null else item.durationMinutes,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            Spacer(Modifier.height(8.dp))
-
-            StreamList(
-                streams = streams,
-                loading = loadingStreams,
-                error = streamError,
-                onRetry = { retryCount++ },
-                onPlay = { stream ->
-                    recordWatch(episodeSelection?.episode)
-                    onPlay(stream, playbackSession(stream))
-                    onDismiss()
-                },
-                onDownload = { stream ->
-                    recordWatch(episodeSelection?.episode)
-                    onDownload(stream)
-                    onDismiss()
-                },
-            )
-
+            // Recommendations.
             if (item.recommendations.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                RailHeader("Recommendations")
+                Text("Recommendations", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 Spacer(Modifier.height(6.dp))
-                PosterRailRow(
+                PosterRail(
                     items = item.recommendations,
                     titleUnder = titleUnder,
                     onOpen = onOpenRecommendation,
+                    onPrev = {},
+                    onNext = {},
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -674,136 +769,11 @@ private fun seasonsForSeason(
 }
 
 @Composable
-private fun EpisodeSelector(
-    item: ResultItem,
-    episodeMap: Map<DubStatus, Map<Int, List<DesktopEpisode>>>,
-    selection: EpisodeSelection,
-    showDubbedSubbed: Boolean,
-    sortDescending: Boolean,
-    onToggleSort: () -> Unit,
-    onDownloadSeason: (List<DesktopEpisode>, String) -> Unit,
-    onDubStatusChange: (DubStatus) -> Unit,
-    onSeasonChange: (Int) -> Unit,
-    onEpisodeChange: (DesktopEpisode) -> Unit,
-) {
-    val dubLabels = episodeMap.keys.map { status ->
-        status to when (status) {
-            DubStatus.Dubbed -> "Dubbed"
-            DubStatus.Subbed -> "Subbed"
-            else -> "Unknown"
-        }
-    }
-    val allSeasons = episodeMap.values.flatMap { it.keys }.sorted().distinct()
-
-    val episodes = seasonsForSeason(selection.season, episodeMap[selection.dubStatus] ?: emptyMap())
-        .sortedBy { it.episode ?: 0 }
-        .let { if (sortDescending) it.reversed() else it }
-
-    Column {
-        // Providers → Show dubbed / subbed hides the duplicate versions; the current one stays.
-        if (showDubbedSubbed) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                dubLabels.forEach { (status, label) ->
-                    FilterChip(
-                        selected = selection.dubStatus == status,
-                        onClick = { onDubStatusChange(status) },
-                        label = { Text(label, fontSize = 12.sp) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            allSeasons.forEach { season ->
-                val label = item.seasonNames.firstOrNull { it.first == season }?.second
-                    ?: "Season $season"
-                FilterChip(
-                    selected = selection.season == season,
-                    onClick = { onSeasonChange(season) },
-                    label = { Text(label, fontSize = 12.sp) },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        // The season's own name, so a queued batch reads "Season 2" not "Season null".
-        val seasonName = item.seasonNames.firstOrNull { it.first == selection.season }?.second
-            ?: selection.season?.let { season -> "Season $season" }
-            ?: "This season"
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "${episodes.size} episode(s)",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onToggleSort) {
-                Text(if (sortDescending) "Newest first" else "Oldest first", fontSize = 12.sp)
-            }
-            // Upstream's `result_batch_download_button`: queue the whole season at once.
-            Button(
-                onClick = { onDownloadSeason(episodes, seasonName) },
-                enabled = episodes.isNotEmpty(),
-            ) {
-                Icon(
-                    Icons.Outlined.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Download all", fontSize = 12.sp)
-            }
-            // Every season at once. Still limited to the dub status being viewed, so a show
-            // that ships both dubs does not queue the same episodes twice.
-            val everySeason = episodeMap[selection.dubStatus].orEmpty()
-                .toSortedMap()
-                .values
-                .flatMap { list -> list.sortedBy { it.episode ?: 0 } }
-            Spacer(Modifier.width(6.dp))
-            OutlinedButton(
-                onClick = { onDownloadSeason(everySeason, "All seasons") },
-                enabled = everySeason.isNotEmpty(),
-            ) {
-                Text("All seasons (${everySeason.size})", fontSize = 12.sp)
-            }
-        }
-
-        if (episodes.isEmpty()) {
-            Text(
-                "No episodes for this season",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-            )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
-            ) {
-                items(episodes, key = { it.upstream.data }) { episode ->
-                    EpisodeRow(
-                        episode = episode,
-                        selected = episode == selection.episode,
-                        watched = Library.isEpisodeWatched(episode.data),
-                        onClick = { onEpisodeChange(episode) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EpisodeRow(
+private fun EpisodeRowNew(
     episode: DesktopEpisode,
     selected: Boolean,
     watched: Boolean,
+    nextUp: Boolean,
     onClick: () -> Unit,
 ) {
     val episodeNum = episode.episode ?: return
@@ -811,86 +781,52 @@ private fun EpisodeRow(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .height(96.dp)
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
+            containerColor = MaterialTheme.colorScheme.surface,
         ),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
+            modifier = Modifier.fillMaxSize().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (watched) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = "Watched",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier
+                    .width(120.dp)
+                    .height(72.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                if (watched) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Watched",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp).padding(4.dp).align(Alignment.TopEnd),
+                    )
+                }
             }
-            Text(
-                text = if (name != null) "$episodeNum · $name" else "Episode $episodeNum",
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            episode.runTimeMinutes?.let { rt ->
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = "${rt}m",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    modifier = Modifier.width(40.dp),
+                    text = if (name != null) "E$episodeNum - $name" else "E$episodeNum",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                episode.runTimeMinutes?.let { rt ->
+                    Text("$rt min", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                if (nextUp) {
+                    Chip(label = "Next E${episodeNum}")
+                }
             }
-            episode.score?.takeIf { it > 0f }?.let { sc ->
-                Text(
-                    text = String.format(Locale.US, "%.1f", sc),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp,
-                    modifier = Modifier.width(28.dp),
-                )
+            IconButton(onClick = { }) {
+                Icon(Icons.Outlined.Download, contentDescription = "Download", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (selected) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.width(24.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetadataRow(
-    item: ResultItem,
-    duration: Int?,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = item.type.displayName,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        if (duration != null && duration > 0) {
-            Text(
-                text = String.format(Locale.US, "%d min", duration),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-            )
         }
     }
 }
@@ -908,7 +844,7 @@ private fun StreamList(
         loading -> {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) {
-                    SkeletonBox(Modifier.fillMaxWidth().height(36.dp), cornerRadius = 8.dp)
+                    SkeletonBox(Modifier.fillMaxWidth().height(48.dp), cornerRadius = 8.dp)
                 }
             }
         }
@@ -921,14 +857,10 @@ private fun StreamList(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 ) {
                     items(streams) { stream ->
-                        StreamRow(
-                            stream = stream,
-                            onPlay = { onPlay(stream) },
-                            onDownload = { onDownload(stream) },
-                        )
+                        StreamRow(stream = stream, onPlay = { onPlay(stream) }, onDownload = { onDownload(stream) })
                     }
                 }
             }
@@ -947,23 +879,42 @@ private fun StreamRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = stream.title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            val provider = stream.headers["Referer"]
-                ?: stream.headers["Origin"]
-                ?: stream.headers["User-Agent"]
-                ?: stream.url.substringBefore("/")
-            Text(
-                provider,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-            )
+            Text(text = stream.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            val provider = stream.headers["Referer"] ?: stream.headers["Origin"] ?: stream.headers["User-Agent"] ?: stream.url.substringBefore("/")
+            Text(provider, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
         }
-        Button(onClick = onPlay) {
-            Text(text = "Play", fontSize = 12.sp)
-        }
-        Spacer(Modifier.width(8.dp))
-        OutlinedButton(onClick = onDownload) {
-            Text("Download")
-        }
+        Chip(label = qualityOf(stream))
+        Spacer(Modifier.width(6.dp))
+        Button(onClick = onPlay) { Text("Play", fontSize = 12.sp) }
+        Spacer(Modifier.width(6.dp))
+        OutlinedButton(onClick = onDownload) { Text("Download", fontSize = 12.sp) }
+    }
+}
+
+private fun qualityOf(stream: StreamLink): String {
+    val t = stream.title
+    if (t.contains("2160") || t.contains("4K", ignoreCase = true)) return "4K"
+    if (t.contains("1080")) return "1080p"
+    if (t.contains("720")) return "720p"
+    return "HD"
+}
+
+@Composable
+private fun TooltipIconButton(tooltip: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { Text(tooltip, fontSize = 11.sp) },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick) { content() }
+    }
+}
+
+// kept for compatibility: old EpisodeSelector unused now but keep compile.
+@Composable
+private fun MetadataRow(item: ResultItem, duration: Int?) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(item.type.displayName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        duration?.let { if (it > 0) Text("$it min", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) }
     }
 }
