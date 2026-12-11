@@ -131,8 +131,33 @@ jobs:
           fi
           VERSION="${VERSION#v}"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
-      - name: Test
-        run: ./gradlew test --console=plain -PappVersion=${{ env.APP_VERSION }}
+      - name: Test (group 1)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.AbiContractTest' --tests 'app.cloudstream.desktop.CoreTest' --tests 'app.cloudstream.desktop.DexTranslationTest'
+        shell: bash
+      - name: Test (group 2)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.DownloadBatchTest' --tests 'app.cloudstream.desktop.ExtensionEcosystemTest' --tests 'app.cloudstream.desktop.ExtensionsFlowTest'
+        shell: bash
+      - name: Test (group 3)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.KitsuTest' --tests 'app.cloudstream.desktop.LegacyCoreTest' --tests 'app.cloudstream.desktop.LegacyPluginLoadTest'
+        shell: bash
+      - name: Test (group 4)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.LibraryTest' --tests 'app.cloudstream.desktop.NetworkRewriteTest' --tests 'app.cloudstream.desktop.DohTest'
+        shell: bash
+      - name: Test (group 5)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.PlaybackTest' --tests 'app.cloudstream.desktop.PluginPlaybackTest' --tests 'app.cloudstream.desktop.SubtitleProviderTest'
+        shell: bash
+      - name: Test (group 6)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.SubtitleTest' --tests 'app.cloudstream.desktop.TorrentSmokeTest' --tests 'app.cloudstream.desktop.TorrentTest'
+        shell: bash
+      - name: Test (group 7)
+        timeout-minutes: 15
+        run: ./gradlew :test --console=plain -PappVersion=${{ env.APP_VERSION }} --tests 'app.cloudstream.desktop.TrackingTest' --tests 'app.cloudstream.desktop.VideoEngineTest'
         shell: bash
       - name: Verify packaged runtime (headless render)
         run: ./gradlew verifyRuntime --console=plain -PappVersion=${{ env.APP_VERSION }}
