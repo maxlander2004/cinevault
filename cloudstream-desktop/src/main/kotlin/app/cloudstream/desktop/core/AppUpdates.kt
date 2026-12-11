@@ -7,7 +7,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Kept in step with the release tags this repository publishes. */
 object AppVersion {
-    const val VALUE = "1.5.0"
+    const val VALUE = "1.5.1"
 }
 
 data class UpdateCheck(
@@ -22,7 +22,7 @@ data class UpdateCheck(
  * the Android app performs against the CloudStream repository.
  */
 object AppUpdates {
-    const val REPOSITORY = "maxlander2004/cloudstream-desktop"
+    const val REPOSITORY = "maxlander2004/cinevault"
 
     suspend fun check(includePrerelease: Boolean): UpdateCheck? {
         val endpoint = if (includePrerelease) {

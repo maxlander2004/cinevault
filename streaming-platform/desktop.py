@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native PyQt6 desktop application for the streaming platform reader.
+"""Native PyQt6 desktop application for CineVault, a movie streaming app.
 
 This is the primary UI. The local web page in app.py remains only as a
 fallback for machines where Qt cannot start.
@@ -150,6 +150,41 @@ def dot_icon(color, size=12):
     painter.setPen(Qt.PenStyle.NoPen)
     painter.drawEllipse(1, 1, size - 2, size - 2)
     painter.end()
+    return QIcon(pixmap)
+
+
+def app_icon(size=128):
+    """Movie-themed application icon: a film strip with a play button."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    # Rounded background.
+    from PyQt6.QtGui import QLinearGradient, QBrush
+    grad = QLinearGradient(0, 0, 0, size)
+    grad.setColorAt(0.0, QColor("#7a1228"))
+    grad.setColorAt(1.0, QColor("#1a060c"))
+    p.setBrush(QBrush(grad))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(4, 4, size - 8, size - 8, size * 0.18, size * 0.18)
+    # Film sprocket holes along top and bottom.
+    p.setBrush(QColor("#000000"))
+    hole = int(size * 0.10)
+    gap = int(size * 0.16)
+    for x in range(gap, size - gap, gap):
+        p.drawRoundedRect(x, int(size * 0.08), hole, hole, 3, 3)
+        p.drawRoundedRect(x, size - int(size * 0.08) - hole, hole, hole, 3, 3)
+    # Play triangle.
+    from PyQt6.QtGui import QPolygon
+    from PyQt6.QtCore import QPoint
+    tri = QPolygon([
+        QPoint(int(size * 0.40), int(size * 0.34)),
+        QPoint(int(size * 0.40), int(size * 0.66)),
+        QPoint(int(size * 0.72), int(size * 0.50)),
+    ])
+    p.setBrush(QColor("#f5c542"))
+    p.drawPolygon(tri)
+    p.end()
     return QIcon(pixmap)
 
 
@@ -1197,7 +1232,10 @@ class SettingsPage(QWidget):
             "The app shows a light for each result"
         )
         check_all.clicked.connect(self.check_all_links)
+        about = QPushButton("About")
+        about.clicked.connect(self.show_about)
         bottom.addWidget(check_all)
+        bottom.addWidget(about)
         bottom.addWidget(cache)
         bottom.addWidget(export)
         bottom.addWidget(export_setup)
@@ -1233,7 +1271,18 @@ class SettingsPage(QWidget):
         self._show_dns_status()
         self.refresh_vpn_status()
 
-    # --- DNS ---
+    def show_about(self):
+        QMessageBox.about(
+            self,
+            "About CineVault",
+            "<h2>CineVault</h2>"
+            "<p>A native desktop app to stream movies.</p>"
+            "<p>Play and download at the quality you choose, from 320p up to 4K. "
+            "If a stream does not have that quality, the app uses the next one that is there.</p>"
+            "<p>Version 1.0</p>"
+        )
+
+        # --- DNS ---
 
     def _set_dns_value(self):
         s = core.load_settings()
@@ -1795,7 +1844,7 @@ class SourcesPanel(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Streaming Platform Reader")
+        self.setWindowTitle("CineVault")
         self.resize(1180, 760)
 
         self.catalogs = []
@@ -2193,10 +2242,13 @@ def log_crash(exc_type, exc_value, exc_tb):
 
 def run():
     app = QApplication(sys.argv)
-    app.setApplicationName("Streaming Platform Reader")
-    app.setApplicationDisplayName("Streaming Platform Reader")
+    app.setApplicationName("CineVault")
+    app.setApplicationDisplayName("CineVault")
+    icon = app_icon()
+    app.setWindowIcon(icon)
     sys.excepthook = log_crash
     win = MainWindow()
+    win.setWindowIcon(icon)
     win.show()
     sys.exit(app.exec())
 
