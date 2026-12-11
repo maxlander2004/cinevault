@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native PyQt6 desktop application for KindVault, a movie streaming app.
+"""Native PyQt6 desktop application for CineVault, a movie streaming app.
 
 This is the primary UI. The local web page in app.py remains only as a
 fallback for machines where Qt cannot start.
@@ -1274,8 +1274,8 @@ class SettingsPage(QWidget):
     def show_about(self):
         QMessageBox.about(
             self,
-            "About KindVault",
-            "<h2>KindVault</h2>"
+            "About CineVault",
+            "<h2>CineVault</h2>"
             "<p>A native desktop app to stream movies.</p>"
             "<p>Play and download at the quality you choose, from 320p up to 4K. "
             "If a stream does not have that quality, the app uses the next one that is there.</p>"
@@ -1844,7 +1844,7 @@ class SourcesPanel(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("KindVault")
+        self.setWindowTitle("CineVault")
         self.resize(1180, 760)
 
         self.catalogs = []
@@ -2242,8 +2242,8 @@ def log_crash(exc_type, exc_value, exc_tb):
 
 def run():
     app = QApplication(sys.argv)
-    app.setApplicationName("KindVault")
-    app.setApplicationDisplayName("KindVault")
+    app.setApplicationName("CineVault")
+    app.setApplicationDisplayName("CineVault")
     icon = app_icon()
     app.setWindowIcon(icon)
     sys.excepthook = log_crash

@@ -1,4 +1,4 @@
-# KindVault
+# CineVault
 
 A native desktop app that reads Synthetiq-Modules and CloudStream extension repositories, plus any custom repositories you add.
 
@@ -87,7 +87,7 @@ Open the floating **Sources** box to see a big light for the synthetic server an
 
 ## Build the Windows EXE
 
-`.github/workflows/streaming-platform-exe.yml` runs the tests and builds the app on a Windows runner with PyInstaller. It runs on every change under `streaming-platform/`, on a manual run, and on a `streaming-v*` tag. The EXE is in the `streaming-platform-windows` artifact as `KindVault-windows.zip`. A tag run also adds the zip to that GitHub Release.
+`.github/workflows/streaming-platform-exe.yml` runs the tests and builds the app on a Windows runner with PyInstaller. It runs on every change under `streaming-platform/`, on a manual run, and on a `streaming-v*` tag. The EXE is in the `streaming-platform-windows` artifact as `CineVault-windows.zip`. A tag run also adds the zip to that GitHub Release.
 
 To build on your own Windows machine:
 
@@ -97,7 +97,7 @@ cd streaming-platform
 python build.py
 ```
 
-The app is in `dist/KindVault/`.
+The app is in `dist/CineVault/`.
 
 ## DNS
 
@@ -149,8 +149,8 @@ Only PyQt6 is needed for the native window. The web fallback uses the standard l
 
 ## Where files go
 
-- App data: `~/.local/share/KindVault` (Linux), `%APPDATA%\KindVault` (Windows), `~/Library/Application Support/KindVault` (macOS)
-- Downloads: your `Downloads/KindVault` folder by default. You can change it in Settings.
+- App data: `~/.local/share/CineVault` (Linux), `%APPDATA%\CineVault` (Windows), `~/Library/Application Support/CineVault` (macOS)
+- Downloads: your `Downloads/CineVault` folder by default. You can change it in Settings.
 
 ## Build a standalone executable
 

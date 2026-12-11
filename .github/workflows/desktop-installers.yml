@@ -87,7 +87,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kindvault-windows
+          name: cinevault-windows
           if-no-files-found: error
           path: |
             cloudstream-desktop/build/compose/binaries/main/msi/*.msi
@@ -117,7 +117,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kindvault-linux
+          name: cinevault-linux
           if-no-files-found: error
           path: cloudstream-desktop/build/compose/binaries/main/deb/*.deb
 
@@ -133,12 +133,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: kindvault-windows
+          name: cinevault-windows
           path: installers
 
       - uses: actions/download-artifact@v4
         with:
-          name: kindvault-linux
+          name: cinevault-linux
           path: installers
 
       - name: Publish installers to the release
@@ -154,7 +154,7 @@ jobs:
             VERSION="${VERSION%-desktop}"
             # The streaming app workflow publishes to the same tag, so either job may create
             # the release; a lost race is not a failure.
-            gh release create "$TAG" --title "KindVault Desktop $VERSION" --generate-notes --verify-tag \
+            gh release create "$TAG" --title "CineVault Desktop $VERSION" --generate-notes --verify-tag \
               || gh release view "$TAG" >/dev/null
           fi
           files="$(find installers -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.deb' \))"

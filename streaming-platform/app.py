@@ -34,16 +34,16 @@ def _default_data_dir():
     """Return the proper per-user application data folder."""
     if os.name == "nt":
         base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-        return Path(base) / "KindVault"
+        return Path(base) / "CineVault"
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "KindVault"
+        return Path.home() / "Library" / "Application Support" / "CineVault"
     base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "KindVault"
+    return Path(base) / "CineVault"
 
 
 def _default_download_dir():
     """Return the user's Downloads folder, in a named subfolder."""
-    return Path.home() / "Downloads" / "KindVault"
+    return Path.home() / "Downloads" / "CineVault"
 
 
 DATA_DIR = _default_data_dir()
