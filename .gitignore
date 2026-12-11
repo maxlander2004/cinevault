@@ -1,3 +1,8 @@
+# Python build output and caches (the streaming-platform app).
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # Workspace-local toolchain (JDK, Gradle distribution) — installed, not source.
 .toolchain/
 .tools/

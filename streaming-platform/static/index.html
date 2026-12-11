@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Desktop Streaming Platform Reader</title>
+  <style>
+    :root {
+      --bg:#f6f4ee;
+      --surface:#ffffff;
+      --ink:#1e2a32;
+      --muted:#6b7780;
+      --line:#d9d4c7;
+      --accent:#0b6b53;
+      --accent-soft:#e3f0ea;
+      --warn:#8a5a00;
+      --warn-soft:#fbf0d9;
+      --danger:#8a2b2b;
+    }
+    * { box-sizing: border-box; }
+    html, body { height:100%; }
+    body {
+      margin:0;
+      font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+      background:var(--bg);
+      color:var(--ink);
+      display:flex;
+      min-height:100vh;
+    }
+    /* Sidebar navigation */
+    aside {
+      width:220px;
+      flex:0 0 220px;
+      background:var(--surface);
+      border-right:1px solid var(--line);
+      padding:24px 16px;
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      position:sticky;
+      top:0;
+      height:100vh;
+    }
+    aside h1 {
+      font-size:19px;
+      line-height:1.15;
+      margin:0 0 20px;
+      letter-spacing:-0.3px;
+    }
+    aside h1 small {
+      display:block;
+      font-family:system-ui, sans-serif;
+      font-size:11px;
+      letter-spacing:0.12em;
+      text-transform:uppercase;
+      color:var(--muted);
+      margin-top:6px;
+    }
+    .tab {
+      text-align:left;
+      padding:9px 12px;
+      background:transparent;
+      border:1px solid transparent;
+      border-radius:6px;
+      cursor:pointer;
+      color:var(--ink);
+      font-family:system-ui, sans-serif;
+      font-size:13px;
+      font-weight:500;
+    }
+    .tab:hover { background:var(--accent-soft); }
+    .tab.active {
+      background:var(--accent);
+      border-color:var(--accent);
+      color:#fff;
+    }
+    aside .spacer { flex:1; }
+    aside .note {
+      font-family:system-ui, sans-serif;
+      font-size:11px;
+      color:var(--muted);
+      line-height:1.5;
+    }
+    /* Main area */
+    main {
+      flex:1;
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+    }
+    .toolbar {
+      padding:20px 32px;
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      align-items:center;
+      border-bottom:1px solid var(--line);
+      background:rgba(246,244,238,0.9);
+      position:sticky;
+      top:0;
+      z-index:2;
+      backdrop-filter:blur(6px);
+    }
+    input[type=search], input[type=text] {
+      padding:9px 12px;
+      border-radius:6px;
+      border:1px solid var(--line);
+      background:var(--surface);
+      color:var(--ink);
+      font-family:system-ui, sans-serif;
+      font-size:13px;
+      min-width:220px;
+    }
+    input[type=search]:focus, input[type=text]:focus {
+      outline:2px solid var(--accent);
+      outline-offset:1px;
+    }
+    .info {
+      color:var(--muted);
+      font-family:system-ui, sans-serif;
+      font-size:12px;
+    }
+    .btn {
+      padding:8px 14px;
+      background:var(--accent);
+      color:#fff;
+      text-decoration:none;
+      border-radius:6px;
+      font-family:system-ui, sans-serif;
+      font-size:12px;
+      font-weight:600;
+      border:1px solid var(--accent);
+      cursor:pointer;
+    }
+    .btn.secondary {
+      background:var(--surface);
+      color:var(--ink);
+      border-color:var(--line);
+    }
+    .btn.danger {
+      background:var(--surface);
+      color:var(--danger);
+      border-color:#e2c4c4;
+    }
+    .btn.small { padding:5px 9px; font-size:11px; }
+    .btn:hover { filter:brightness(0.96); }
+    /* List view */
+    #content.list {
+      display:flex;
+      flex-direction:column;
+      padding:8px 32px 48px;
+    }
+    #content.panel { padding:32px; }
+    .card {
+      display:grid;
+      grid-template-columns: 1fr auto;
+      gap:6px 24px;
+      padding:20px 0;
+      border-bottom:1px solid var(--line);
+      background:transparent;
+      border-radius:0;
+    }
+    .card:last-child { border-bottom:none; }
+    .card h3 {
+      margin:0;
+      font-size:17px;
+      font-weight:600;
+      letter-spacing:-0.2px;
+    }
+    .fav {
+      cursor:pointer;
+      font-size:16px;
+      color:var(--accent);
+      margin-left:6px;
+      user-select:none;
+    }
+    .meta {
+      font-family:system-ui, sans-serif;
+      font-size:11px;
+      color:var(--muted);
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      margin:2px 0 6px;
+    }
+    .badge {
+      background:var(--accent-soft);
+      color:var(--accent);
+      padding:2px 7px;
+      border-radius:999px;
+      font-size:10px;
+      text-transform:uppercase;
+      letter-spacing:0.04em;
+    }
+    .badge.rec { background:#e7f4d9; color:#3d6b1a; }
+    .badge.installed { background:#e2ecf8; color:#245a8a; }
+    .badge.update { background:var(--warn-soft); color:var(--warn); }
+    .badge.verified { background:#e7f4d9; color:#3d6b1a; }
+    .desc {
+      font-family:system-ui, sans-serif;
+      font-size:12.5px;
+      color:var(--muted);
+      line-height:1.5;
+      margin:2px 0;
+    }
+    .actions {
+      grid-row:1 / span 4;
+      grid-column:2;
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      align-items:flex-end;
+      justify-content:flex-start;
+      padding-top:2px;
+    }
+    details { margin-top:8px; }
+    summary {
+      cursor:pointer;
+      color:var(--muted);
+      font-family:system-ui, sans-serif;
+      font-size:11px;
+      text-transform:uppercase;
+      letter-spacing:0.06em;
+    }
+    pre {
+      white-space:pre-wrap;
+      font-size:11px;
+      color:var(--muted);
+      max-height:180px;
+      overflow:auto;
+      background:var(--surface);
+      border:1px solid var(--line);
+      border-radius:6px;
+      padding:8px;
+    }
+    .empty {
+      padding:60px 0;
+      text-align:center;
+      color:var(--muted);
+      font-style:italic;
+    }
+    .error { color:var(--danger); padding:20px 0; font-family:system-ui, sans-serif; font-size:13px; }
+    .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:middle; }
+    .panel { padding:32px; }
+    .row {
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-bottom:12px;
+      font-family:system-ui, sans-serif;
+      font-size:13px;
+    }
+    .progress {
+      height:5px;
+      background:var(--line);
+      border-radius:999px;
+      overflow:hidden;
+      margin:6px 0;
+    }
+    .progress > div { height:100%; background:var(--accent); }
+    .modal {
+      position:fixed;
+      inset:0;
+      background:rgba(30,42,50,0.35);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      z-index:10;
+    }
+    .modal.open { display:flex; }
+    .modal-box {
+      background:var(--surface);
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:28px;
+      width:90%;
+      max-width:620px;
+      max-height:80vh;
+      overflow:auto;
+      box-shadow:0 18px 50px rgba(30,42,50,0.18);
+    }
+    .modal-box h3 { margin-top:0; font-size:20px; }
+    .modal-box h4 {
+      font-family:system-ui, sans-serif;
+      font-size:11px;
+      text-transform:uppercase;
+      letter-spacing:0.08em;
+      color:var(--muted);
+      margin:18px 0 8px;
+    }
+    @media (max-width: 760px) {
+      body { flex-direction:column; }
+      aside {
+        width:100%;
+        flex:none;
+        height:auto;
+        position:static;
+        border-right:none;
+        border-bottom:1px solid var(--line);
+        flex-direction:row;
+        flex-wrap:wrap;
+        align-items:center;
+        padding:12px 16px;
+      }
+      aside h1 { margin:0 12px 0 0; font-size:15px; }
+      aside h1 small { display:none; }
+      aside .spacer, aside .note { display:none; }
+      #content.list, .toolbar, #content.panel { padding-left:16px; padding-right:16px; }
+      .card { grid-template-columns:1fr; }
+      .actions { grid-row:auto; grid-column:auto; flex-direction:row; align-items:center; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Streaming Reader<small>Desktop platform</small></h1>
+    <button class="tab active" data-tab="all">All Sources</button>
+    <button class="tab" data-tab="synthetiq">Synthetiq</button>
+    <button class="tab" data-tab="cloudstream">CloudStream</button>
+    <button class="tab" data-tab="custom">Custom</button>
+    <button class="tab" data-tab="downloads">Downloads</button>
+    <button class="tab" data-tab="settings">Settings</button>
+    <div class="spacer"></div>
+    <div class="note">Local only. Data stays on this machine.</div>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search all sources..." />
+      <button class="btn secondary" id="reload">Reload</button>
+      <button class="btn secondary" id="checkLinks">Check links</button>
+      <button class="btn secondary" id="export">Export installed</button>
+      <span class="info" id="info"></span>
+    </div>
+    <div id="content" class="list"></div>
+  </main>
+
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <h3>Settings</h3>
+      <h4>Add repository</h4>
+      <div class="row">
+        <input type="text" id="newRepo" placeholder="Repository URL" />
+        <button class="btn" id="addRepo">Add</button>
+      </div>
+      <h4>Repositories</h4>
+      <div id="repoList"></div>
+      <div class="row" style="margin-top:20px;">
+        <button class="btn secondary" id="clearCache">Clear cache</button>
+        <button class="btn secondary" id="closeModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentTab = "all";
+    let catalogs = [];
+    let errors = [];
+    let installed = { items: [] };
+    let favorites = { ids: [] };
+    let recents = { ids: [] };
+    let downloads = [];
+    let settings = { repos: [] };
+    let health = {};
+    const DOT_COLORS = { green:"#1f9d55", yellow:"#e0a800", red:"#d0342c", unknown:"#9aa3ab" };
+    const STATE_NAMES = { green:"Stream and download", yellow:"Stream only", red:"Dead", unknown:"Not checked" };
+
+    const tabs = document.querySelectorAll(".tab");
+    tabs.forEach(t => t.addEventListener("click", () => {
+      tabs.forEach(x => x.classList.remove("active"));
+      t.classList.add("active");
+      currentTab = t.dataset.tab;
+      render();
+    }));
+
+    document.getElementById("search").addEventListener("input", render);
+    document.getElementById("reload").addEventListener("click", loadAll);
+    document.getElementById("checkLinks").addEventListener("click", async () => {
+      const items = allItems().map(it => ({ id: it.id, name: it.name, url: it.url || it.jarUrl, streamUrl: it.streamUrl || "" }));
+      if (items.length === 0) return;
+      document.getElementById("info").textContent = "Checking " + items.length + " link(s)...";
+      await fetch("/api/health", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ items }) });
+      await loadHealth();
+      render();
+    });
+    document.getElementById("export").addEventListener("click", () => { window.location = "/api/export/installed"; });
+
+    document.querySelector('[data-tab="settings"]').addEventListener("click", openSettings);
+    document.getElementById("closeModal").addEventListener("click", () => document.getElementById("modal").classList.remove("open"));
+    document.getElementById("addRepo").addEventListener("click", async () => {
+      const url = document.getElementById("newRepo").value.trim();
+      if (!url) return;
+      const r = await fetch("/api/repos/add", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url}) });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        alert(e.error || "Could not add repository");
+        return;
+      }
+      document.getElementById("newRepo").value = "";
+      await loadSettings();
+      renderRepoList();
+      await loadAll();
+    });
+    document.getElementById("clearCache").addEventListener("click", async () => {
+      await fetch("/api/cache/clear", { method:"POST" });
+      await loadAll();
+    });
+
+    function openSettings() { document.getElementById("modal").classList.add("open"); renderRepoList(); }
+
+    function allItems() {
+      const out = [];
+      for (const c of catalogs) for (const it of (c.items || [])) out.push({ ...it, _catalog: c });
+      return out;
+    }
+
+    async function loadAll() {
+      const info = document.getElementById("info");
+      info.textContent = "Loading...";
+      try {
+        const r = await fetch("/api/catalogs");
+        const d = await r.json();
+        catalogs = d.catalogs || [];
+        errors = d.errors || [];
+        await loadInstalled();
+        await loadFavorites();
+        await loadRecents();
+        await loadDownloads();
+        await loadSettings();
+        await loadHealth();
+        info.textContent = errors.length ? "Errors: " + errors.map(e=>e.url).join(", ") : "";
+        render();
+      } catch (e) {
+        info.textContent = "Error: " + e.message;
+        document.getElementById("content").innerHTML = `<div class="error">${e.message}</div>`;
+      }
+    }
+
+    async function loadInstalled() { const r = await fetch("/api/installed"); installed = await r.json(); }
+    async function loadFavorites() { const r = await fetch("/api/favorites"); favorites = await r.json(); }
+    async function loadRecents() { const r = await fetch("/api/recents"); recents = await r.json(); }
+    async function loadDownloads() { const r = await fetch("/api/downloads"); const d = await r.json(); downloads = d.downloads || []; }
+    async function loadSettings() { const r = await fetch("/api/settings"); settings = await r.json(); }
+    async function loadHealth() { const r = await fetch("/api/health"); const d = await r.json(); health = d.health || {}; }
+
+    function healthState(id) {
+      const entry = health[id] || {};
+      const state = entry.state || "unknown";
+      return { state, label: (STATE_NAMES[state] || state) + ": " + (entry.reason || "") + (entry.size ? " " + mb(entry.size) : "") };
+    }
+    function mb(bytes) {
+      const n = Number(bytes) || 0;
+      if (n >= 1073741824) return (n / 1073741824).toFixed(1) + " GB";
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+      if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+      return n + " B";
+    }
+    function isInstalled(id) { return (installed.items || []).some(x => x.id === id); }
+    function installedVersion(id) { const x = (installed.items || []).find(x => x.id === id); return x ? x.version : null; }
+    function isFav(id) { return (favorites.ids || []).includes(id); }
+
+    function matches(text, q) { return (text || "").toLowerCase().includes(q); }
+
+    function render() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const container = document.getElementById("content");
+      container.innerHTML = "";
+      container.className = (currentTab === "downloads" || currentTab === "settings") ? "panel" : "list";
+
+      if (currentTab === "downloads") { renderDownloads(container); return; }
+      if (currentTab === "settings") { renderSettingsPanel(container); return; }
+
+      let items = [];
+      if (currentTab === "all") items = allItems();
+      else if (currentTab === "synthetiq") items = allItems().filter(i => i.sourceType === "synthetiq");
+      else if (currentTab === "cloudstream") items = allItems().filter(i => i.sourceType === "cloudstream");
+      else if (currentTab === "custom") items = allItems().filter(i => i.sourceType === "generic" || !["synthetiq","cloudstream"].includes(i.sourceType));
+
+      const filtered = items.filter(it => {
+        if (!q) return true;
+        const blob = [it.name, it.id, it.description, it.category, it.version, (it.authors||[]).join(" "), (it.tvTypes||[]).join(" ")].join(" ");
+        return matches(blob, q);
+      });
+
+      document.getElementById("info").textContent = `${filtered.length} / ${items.length} items`;
+
+      if (filtered.length === 0) { container.innerHTML = '<div class="empty">No items match.</div>'; return; }
+
+      for (const it of filtered) {
+        const card = document.createElement("div");
+        card.className = "card";
+        const installedVer = installedVersion(it.id);
+        const hasUpdate = installedVer && it.version && String(installedVer) !== String(it.version);
+        let badges = "";
+        if (it.recommended) badges += '<span class="badge rec">recommended</span>';
+        if (it.category) badges += '<span class="badge">'+escapeHtml(it.category)+'</span>';
+        if (it.contentType) badges += '<span class="badge">'+escapeHtml(it.contentType)+'</span>';
+        if (it.version) badges += '<span class="badge">v'+escapeHtml(String(it.version))+'</span>';
+        if (it.language) badges += '<span class="badge">'+escapeHtml(it.language)+'</span>';
+        if (isInstalled(it.id)) badges += '<span class="badge installed">installed</span>';
+        if (hasUpdate) badges += '<span class="badge update">update</span>';
+        if (it.signatureVerified === true) badges += '<span class="badge verified">sig ok</span>';
+        if (it.signatureVerified === false && it.signature) badges += '<span class="badge">sig unverified</span>';
+
+        const fav = isFav(it.id) ? "★" : "☆";
+        const dl = it.url || it.jarUrl;
+        const changelog = (it.changelog || []).join("\n");
+
+        card.innerHTML = `
+          <div>
+            <h3><span class="dot" title="${escapeAttr(healthState(it.id).label)}" style="background:${DOT_COLORS[healthState(it.id).state]}"></span>${escapeHtml(it.name || it.id)} <span class="fav" data-fav="${escapeAttr(it.id)}">${fav}</span></h3>
+            <div class="meta">${badges}</div>
+            ${it.description ? '<div class="desc">'+escapeHtml(it.description)+'</div>' : ''}
+            ${it.sha256 ? '<div class="desc">sha256: '+escapeHtml(it.sha256)+'</div>' : ''}
+            ${it.authors && it.authors.length ? '<div class="desc">authors: '+escapeHtml(it.authors.join(", "))+'</div>' : ''}
+            ${it.tvTypes && it.tvTypes.length ? '<div class="desc">types: '+escapeHtml(it.tvTypes.join(", "))+'</div>' : ''}
+            ${changelog ? '<details><summary>Changelog</summary><pre>'+escapeHtml(changelog)+'</pre></details>' : ''}
+          </div>
+          <div class="actions">
+            ${dl ? '<button class="btn small" data-dl="'+escapeAttr(dl)+'" data-name="'+escapeAttr(it.name||"")+'" data-sha="'+escapeAttr(it.sha256||"")+'">Download</button>' : ''}
+            <button class="btn secondary small" data-install="'+escapeAttr(it.id)+'">Mark installed</button>
+            ${isInstalled(it.id) ? '<button class="btn danger small" data-uninstall="'+escapeAttr(it.id)+'">Remove installed</button>' : ''}
+          </div>
+        `;
+        container.appendChild(card);
+      }
+
+      container.querySelectorAll("[data-fav]").forEach(b => b.addEventListener("click", async (e) => {
+        const id = b.dataset.fav;
+        if (isFav(id)) await fetch("/api/favorites/remove", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id})});
+        else await fetch("/api/favorites", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id})});
+        await loadFavorites(); render();
+      }));
+      container.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", async () => {
+        await fetch("/api/download", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url: b.dataset.dl, name: b.dataset.name, sha256: b.dataset.sha})});
+        await loadDownloads();
+        document.querySelector('[data-tab="downloads"]').click();
+      }));
+      container.querySelectorAll("[data-install]").forEach(b => b.addEventListener("click", async () => {
+        const it = allItems().find(x => x.id === b.dataset.install);
+        if (!it) return;
+        await fetch("/api/installed", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({item: {id: it.id, name: it.name, version: it.version, url: it.url || it.jarUrl, sha256: it.sha256}})});
+        await fetch("/api/recents", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id: it.id})});
+        await loadInstalled(); render();
+      }));
+      container.querySelectorAll("[data-uninstall]").forEach(b => b.addEventListener("click", async () => {
+        await fetch("/api/installed/remove", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id: b.dataset.uninstall})});
+        await loadInstalled(); render();
+      }));
+    }
+
+    function renderDownloads(container) {
+      document.getElementById("info").textContent = downloads.length + " downloads";
+      if (downloads.length === 0) { container.innerHTML = '<div class="empty">No downloads yet.</div>'; return; }
+      container.innerHTML = "";
+      const wrap = document.createElement("div");
+      for (const d of downloads) {
+        const pct = d.total ? Math.round(d.progress / d.total * 100) : (d.status === "done" ? 100 : 0);
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `
+          <div>
+            <h3>${escapeHtml(d.name)}</h3>
+            <div class="meta"><span class="badge">${escapeHtml(d.status)}</span></div>
+            ${d.error ? '<div class="error">'+escapeHtml(d.error)+'</div>' : ''}
+            <div class="progress"><div style="width:${pct}%"></div></div>
+            <div class="desc">${mb(d.progress)} / ${d.total ? mb(d.total) : "?"}${d.exact ? " (exact size)" : ""}</div>
+            ${d.path ? '<div class="desc">'+escapeHtml(d.path)+'</div>' : ''}
+          </div>
+          <div class="actions"></div>
+        `;
+        wrap.appendChild(div);
+      }
+      container.appendChild(wrap);
+    }
+
+    function renderSettingsPanel(container) {
+      document.getElementById("info").textContent = "";
+      container.innerHTML = "";
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <h3>Repositories</h3>
+        <div id="settingsRepos"></div>
+        <div class="row" style="margin-top:16px;">
+          <button class="btn secondary" onclick="document.getElementById('modal').classList.add('open'); renderRepoList();">Manage repositories</button>
+        </div>
+      `;
+      container.appendChild(wrap);
+      renderRepoList();
+    }
+
+    function renderRepoList() {
+      const el = document.getElementById("repoList");
+      if (!el) return;
+      el.innerHTML = "";
+      if (!settings.repos || settings.repos.length === 0) {
+        el.innerHTML = '<div class="desc">No repositories configured.</div>';
+        return;
+      }
+      for (const r of (settings.repos || [])) {
+        const div = document.createElement("div");
+        div.className = "row";
+        div.innerHTML = `<span style="flex:1;word-break:break-all;">${escapeHtml(r.url)}</span> <button class="btn danger small" data-rm="${escapeAttr(r.url)}">Remove</button>`;
+        el.appendChild(div);
+      }
+      el.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", async () => {
+        await fetch("/api/repos/remove", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({url: b.dataset.rm})});
+        await loadSettings(); renderRepoList(); await loadAll();
+      }));
+    }
+
+    function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function escapeAttr(s) { return String(s).replace(/"/g,'&quot;'); }
+
+    setInterval(async () => {
+      if (currentTab === "downloads") {
+        await loadDownloads();
+        render();
+      }
+    }, 1500);
+
+    loadAll();
+  </script>
+</body>
+</html>
