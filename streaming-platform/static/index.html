@@ -393,7 +393,7 @@
       const q = document.getElementById("search").value.trim().toLowerCase();
       const container = document.getElementById("content");
       container.innerHTML = "";
-      container.className = (currentTab === "downloads" || currentTab === "settings") ? "panel" : "list";
+      container.className = (currentTab === "downloads" || currentTab === "settings") ? "panel" : "grid";
 
       if (currentTab === "downloads") { renderDownloads(container); return; }
       if (currentTab === "settings") { renderSettingsPanel(container); return; }
