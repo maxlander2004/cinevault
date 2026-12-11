@@ -127,6 +127,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.verticalScroll
 private enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Outlined.Home),
     Search("Search", Icons.Outlined.Search),
@@ -1117,141 +1118,262 @@ private fun HomeScreen(
     posterSize: Int,
     titleUnder: Boolean,
 ) {
-    // A fresh install has no providers: the original ships no built-in source either, so the
-    // home screen points at Extensions instead of drawing an empty grid.
     if (sources.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "No providers installed",
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "CineVault has no built-in sources. Add an extension — the same .cs3\n" +
-                        "archives the Android app uses — to start browsing.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onAddExtension) { Text("Open Extensions") }
-            }
-        }
+        EmptyVaultState(onAddExtension = onAddExtension)
         return
     }
 
-    var showSources by remember { mutableStateOf(false) }
+    val featured = items.take(5)
+    var heroIndex by remember { mutableStateOf(0) }
+    var hovered by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
-    // The reload button at the top right, where `home_preview_reload_provider` sits.
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onRetry) {
-            Icon(
-                Icons.Outlined.Refresh,
-                contentDescription = "Reload provider",
-                modifier = Modifier.size(20.dp),
+    LaunchedEffect(featured.size, hovered) {
+        if (featured.size <= 1 || hovered) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(8000)
+            heroIndex = (heroIndex + 1) % featured.size
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        if (loading) {
+            SkeletonBox(Modifier.fillMaxWidth().height(420.dp), cornerRadius = 0.dp)
+        } else if (featured.isNotEmpty()) {
+            HeroBanner(
+                item = featured.getOrElse(heroIndex) { featured.first() },
+                featuredCount = featured.size,
+                heroIndex = heroIndex,
+                onIndexChange = { heroIndex = it },
+                onHoverChange = { hovered = it },
+                onPlay = { onOpen(featured.getOrElse(heroIndex) { featured.first() }) },
+                onMoreInfo = { onOpen(featured.getOrElse(heroIndex) { featured.first() }) },
             )
         }
-    }
-    Spacer(Modifier.height(6.dp))
 
-    // Upstream's Continue watching rail, built from the local watch history.
-    if (continueWatching.isNotEmpty()) {
-        RailHeader("Continue watching")
-        Spacer(Modifier.height(6.dp))
-        PosterRailRow(
-            items = continueWatching.map { record ->
-                CatalogItem(
-                    title = record.title,
-                    url = record.itemUrl,
-                    subtitle = watchLabel(record).takeIf { it.isNotBlank() },
-                    posterUrl = record.posterUrl,
-                    type = ItemType.entries.firstOrNull { it.name == record.type } ?: ItemType.OTHER,
-                )
-            },
-            titleUnder = false,
-            onOpen = { selected ->
-                continueWatching.firstOrNull { it.itemUrl == selected.url }?.let(onResume)
-                    ?: onOpen(selected)
-            },
-        )
-        Spacer(Modifier.height(12.dp))
-    }
+        Spacer(Modifier.height(16.dp))
 
-    when {
-        loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-            SkeletonBox(Modifier.height(18.dp).width(180.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Loading content…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        failure != null -> ErrorState(message = failure, onRetry = onRetry)
-
-        sections.isNotEmpty() -> PosterRails(
-            sections = sections,
-            titleUnder = titleUnder,
-            onOpen = onOpen,
-        )
-
-        else -> PosterGrid(
-            items = items,
-            posterSize = posterSize,
-            titleUnder = titleUnder,
-            onOpen = onOpen,
-        )
-    }
-    }
-
-    // Upstream's `home_api_fab`: the Home source button that switches which provider the
-    // home screen shows, floating bottom-end exactly as the Android app draws it.
-    Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) {
-        ExtendedFloatingActionButton(
-            onClick = { showSources = true },
-            icon = { Icon(Icons.Outlined.FilterList, contentDescription = null) },
-            text = { Text("Home source") },
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary,
-        )
-        DropdownMenu(
-            expanded = showSources,
-            onDismissRequest = { showSources = false },
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            sources.forEachIndexed { index, source ->
-                DropdownMenuItem(
-                    text = { Text(source.name, fontSize = 13.sp) },
-                    leadingIcon = {
-                        if (index == currentSourceIndex) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    },
-                    onClick = {
-                        showSources = false
-                        onSelectSource(index)
-                    },
-                )
+            MediaTypeChips.forEach { (_, label) ->
+                Chip(label = label)
             }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Use as homepage", fontSize = 13.sp) },
-                onClick = {
-                    showSources = false
-                    onSelectHomepage(currentSourceIndex)
-                },
-            )
         }
-    }
+
+        Spacer(Modifier.height(16.dp))
+
+        when {
+            loading -> {
+                repeat(3) {
+                    SkeletonBox(Modifier.fillMaxWidth().height(200.dp).padding(vertical = 8.dp), cornerRadius = 12.dp)
+                }
+            }
+            failure != null -> ErrorState(message = failure, onRetry = onRetry)
+            else -> {
+                if (continueWatching.isNotEmpty()) {
+                    SectionHeader(title = "Continue watching")
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(continueWatching) { record ->
+                            ContinueCard(record = record, onResume = { onResume(record) })
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+
+                if (sections.isNotEmpty()) {
+                    sections.forEach { section ->
+                        SectionHeader(title = section.name, action = "See all", onAction = {})
+                        Spacer(Modifier.height(6.dp))
+                        PosterRail(
+                            items = section.items,
+                            titleUnder = titleUnder,
+                            onOpen = onOpen,
+                            onPrev = {},
+                            onNext = {},
+                        )
+                        Spacer(Modifier.height(20.dp))
+                    }
+                } else {
+                    SectionHeader(title = "Browse", action = "See all", onAction = {})
+                    Spacer(Modifier.height(6.dp))
+                    PosterGrid(
+                        items = items,
+                        posterSize = posterSize,
+                        titleUnder = titleUnder,
+                        onOpen = onOpen,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
     }
 }
 
+@Composable
+private fun EmptyVaultState(onAddExtension: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Vault", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Your vault is empty",
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "CineVault comes with no sources. Add an extension to start browsing.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton(label = "Open Extensions", onClick = onAddExtension, filled = true)
+            PillButton(label = "How extensions work", onClick = {}, ghost = true)
+        }
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StepCard(number = "1", text = "Add a repository")
+            StepCard(number = "2", text = "Install a provider")
+            StepCard(number = "3", text = "Pick it as your Home source")
+        }
+    }
+}
+
+@Composable
+private fun StepCard(number: String, text: String) {
+    Column(
+        modifier = Modifier
+            .width(140.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(number, color = MaterialTheme.colorScheme.primary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun HeroBanner(
+    item: CatalogItem,
+    featuredCount: Int,
+    heroIndex: Int,
+    onIndexChange: (Int) -> Unit,
+    onHoverChange: (Boolean) -> Unit,
+    onPlay: () -> Unit,
+    onMoreInfo: () -> Unit,
+) {
+    var hovered by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered) { onHoverChange(hovered) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(420.dp),
+    ) {
+        if (item.posterUrl != null) {
+            AsyncImage(
+                model = item.posterUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)),
+            ),
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(160.dp).background(
+                Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
+            ),
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).padding(32.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(label = item.type.displayName)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                item.title,
+                color = Color.White,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+            )
+            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(label = "Play", onClick = onPlay, filled = true)
+                PillButton(label = "More info", onClick = onMoreInfo, tonal = true)
+            }
+        }
+        if (featuredCount > 1) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                repeat(featuredCount) { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(if (i == heroIndex) 10.dp else 6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (i == heroIndex) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.4f))
+                            .clickable { onIndexChange(i) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(record: WatchRecord, onResume: () -> Unit) {
+    Column(modifier = Modifier.width(260.dp).clickable(onClick = onResume)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            if (record.posterUrl != null) {
+                AsyncImage(
+                    model = record.posterUrl,
+                    contentDescription = record.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(record.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(watchLabel(record), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+    }
+}
 
 
 @Composable
