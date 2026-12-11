@@ -128,6 +128,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.ArrowDropDown
 private enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Outlined.Home),
     Search("Search", Icons.Outlined.Search),
@@ -156,6 +157,7 @@ fun App() {
     var darkTheme by remember { mutableStateOf(settings.appTheme != "light") }
     // Upstream opens on the provider that was set as the homepage.
     var sourceIndex by remember { mutableStateOf(settings.homepageProviderIndex.coerceAtLeast(0)) }
+    var showSources by remember { mutableStateOf(false) }
     var items by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     // A provider's named home rows, when it has them — drawn as the original's poster rails.
     var sections by remember { mutableStateOf<List<CatalogSection>>(emptyList()) }
@@ -770,6 +772,56 @@ fun App() {
                             else playerSession = null
                         }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (screen == Screen.Home && sources.isNotEmpty()) {
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { showSources = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    sources.getOrElse(sourceIndex) { sources.first() }.name,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(
+                                expanded = showSources,
+                                onDismissRequest = { showSources = false },
+                            ) {
+                                sources.forEachIndexed { index, source ->
+                                    DropdownMenuItem(
+                                        text = { Text(source.name, fontSize = 13.sp) },
+                                        leadingIcon = {
+                                            if (index == sourceIndex) {
+                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        },
+                                        onClick = {
+                                            showSources = false
+                                            sourceIndex = index
+                                            loadBrowse()
+                                        },
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Use as homepage", fontSize = 13.sp) },
+                                    onClick = {
+                                        showSources = false
+                                        settings.homepageProviderIndex = sourceIndex
+                                        loadBrowse()
+                                    },
+                                )
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                     }
