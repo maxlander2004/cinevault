@@ -204,19 +204,15 @@ fun LibraryScreen(
     Spacer(Modifier.height(10.dp))
 
     if (shown.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-            Text(
-                when {
-                    tab == LibraryTab.Bookmarks && bookmarks.isEmpty() ->
-                        "Nothing bookmarked yet — open an item and tap the bookmark button."
-                    tab == LibraryTab.ContinueWatching && history.isEmpty() ->
-                        "Nothing watched yet — play something and it will show up here."
-                    else -> "Nothing matches that filter."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-            )
-        }
+        EmptyState(
+            message = when {
+                tab == LibraryTab.Bookmarks && bookmarks.isEmpty() ->
+                    "Nothing bookmarked yet — open an item and tap the bookmark button."
+                tab == LibraryTab.ContinueWatching && history.isEmpty() ->
+                    "Nothing watched yet — play something and it will show up here."
+                else -> "Nothing matches that filter."
+            },
+        )
     } else {
         PosterGrid(
             items = shown,

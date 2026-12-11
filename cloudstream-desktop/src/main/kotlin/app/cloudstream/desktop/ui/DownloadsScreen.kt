@@ -116,9 +116,7 @@ fun DownloadsScreen(
         Spacer(Modifier.height(14.dp))
 
         if (tasks.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("There are currently no downloads.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            EmptyState(message = "There are currently no downloads.")
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),

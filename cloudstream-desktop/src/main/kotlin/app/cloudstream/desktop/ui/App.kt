@@ -949,7 +949,7 @@ private fun HomeScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "CloudStream has no built-in sources. Add an extension — the same .cs3\n" +
+                    "CineVault has no built-in sources. Add an extension — the same .cs3\n" +
                         "archives the Android app uses — to start browsing.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
@@ -1004,16 +1004,12 @@ private fun HomeScreen(
 
     when {
         loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
+            SkeletonBox(Modifier.height(18.dp).width(180.dp))
             Spacer(Modifier.width(12.dp))
             Text("Loading content…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        failure != null -> Column {
-            Text(failure, color = MaterialTheme.colorScheme.error)
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = onRetry) { Text("Retry") }
-        }
+        failure != null -> ErrorState(message = failure, onRetry = onRetry)
 
         sections.isNotEmpty() -> PosterRails(
             sections = sections,

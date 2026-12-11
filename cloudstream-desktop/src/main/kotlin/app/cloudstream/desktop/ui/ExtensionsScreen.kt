@@ -385,7 +385,7 @@ private fun RepositoryList(
         }
 
         repos == null && repoLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            SkeletonBox(Modifier.size(16.dp))
             Spacer(Modifier.width(12.dp))
             Text("Loading repositories…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -1343,7 +1343,7 @@ fun AccountsSettings(
 
     SectionLabel("Security")
     Text(
-        "Access tokens are kept in accounts.json in your CloudStream folder and are sent only " +
+        "Access tokens are kept in accounts.json in your CineVault folder and are sent only " +
             "to the list you signed in to. Signing out deletes the token from this computer.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 12.sp,

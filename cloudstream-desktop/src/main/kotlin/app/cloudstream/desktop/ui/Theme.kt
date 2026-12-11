@@ -6,50 +6,66 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Colors lifted from the upstream palette (shared/src/commonMain/.../theme/Palette.kt)
-// so the desktop build matches the Android app's dark theme.
-val CsPrimary = Color(0xFF3D50FA)
-val CsBackground = Color(0xFF111111)
-val CsSurface = Color(0xFF1C1C20)
-val CsSurfaceVariant = Color(0xFF2B2C30)
-val CsOnBackground = Color(0xFFE9EAEE)
-val CsSecondaryText = Color(0xFF9BA0A4)
-val CsAccent = Color(0xFFF53B66)
+// CineVault palette. Keep the user's accent-color setting working: the accent picker
+// value is applied on top of these palettes in CloudStreamTheme.
+val CvBackground = Color(0xFF0B0B0F)
+val CvSurface = Color(0xFF14141A)
+val CvSurface2 = Color(0xFF1D1D26)
+val CvOutline = Color(0xFF2A2A36)
+val CvTextPrimary = Color(0xFFF2F2F5)
+val CvTextSecondary = Color(0xFFA3A3B2)
+val CvTextDisabled = Color(0xFF6E6E7E)
+val CvAccentDefault = Color(0xFFF5B94A)
+val CvSuccess = Color(0xFF3DDC97)
+val CvError = Color(0xFFFF5C6C)
+val CvInfo = Color(0xFF5CA8FF)
 
-private val CloudStreamDark = darkColorScheme(
-    primary = CsPrimary,
-    onPrimary = Color.White,
-    secondary = CsAccent,
-    onSecondary = Color.White,
-    background = CsBackground,
-    onBackground = CsOnBackground,
-    surface = CsSurface,
-    onSurface = CsOnBackground,
-    surfaceVariant = CsSurfaceVariant,
-    onSurfaceVariant = CsSecondaryText,
-    error = CsAccent,
+val CvLightBackground = Color(0xFFF6F5F2)
+val CvLightSurface = Color(0xFFFFFFFF)
+val CvLightTextPrimary = Color(0xFF15151A)
+
+private val CineVaultDark = darkColorScheme(
+    primary = CvAccentDefault,
+    onPrimary = Color(0xFF1A1408),
+    secondary = CvAccentDefault,
+    onSecondary = Color(0xFF1A1408),
+    tertiary = CvInfo,
+    onTertiary = Color.White,
+    background = CvBackground,
+    onBackground = CvTextPrimary,
+    surface = CvSurface,
+    onSurface = CvTextPrimary,
+    surfaceVariant = CvSurface2,
+    onSurfaceVariant = CvTextSecondary,
+    outline = CvOutline,
+    outlineVariant = CvOutline,
+    error = CvError,
+    onError = Color.White,
+    primaryContainer = CvSurface2,
+    onPrimaryContainer = CvTextPrimary,
 )
 
-// The original app also ships a light theme (Layout → App theme); these follow its palette.
-private val CloudStreamLight = lightColorScheme(
-    primary = CsPrimary,
-    onPrimary = Color.White,
-    secondary = CsAccent,
-    onSecondary = Color.White,
-    background = Color(0xFFF7F7F9),
-    onBackground = Color(0xFF17181C),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF17181C),
-    surfaceVariant = Color(0xFFE8E9EE),
-    onSurfaceVariant = Color(0xFF5C626B),
-    error = CsAccent,
+private val CineVaultLight = lightColorScheme(
+    primary = CvAccentDefault,
+    onPrimary = Color(0xFF1A1408),
+    secondary = CvAccentDefault,
+    onSecondary = Color(0xFF1A1408),
+    tertiary = CvInfo,
+    onTertiary = Color.White,
+    background = CvLightBackground,
+    onBackground = CvLightTextPrimary,
+    surface = CvLightSurface,
+    onSurface = CvLightTextPrimary,
+    surfaceVariant = Color(0xFFECEAE5),
+    onSurfaceVariant = Color(0xFF5A5A66),
+    outline = Color(0xFFD6D4CE),
+    outlineVariant = Color(0xFFD6D4CE),
+    error = CvError,
+    onError = Color.White,
+    primaryContainer = Color(0xFFECEAE5),
+    onPrimaryContainer = CvLightTextPrimary,
 )
 
-/**
- * The media chips the original shows above the poster grid, in its order, as (the [ItemType]
- * name the filter uses, the label shown to the user). Upstream also has Asian Drama, Cartoons,
- * Documentaries, Torrent and Others; the desktop ItemType folds those into OTHER.
- */
 val MediaTypeChips: List<Pair<String, String>> = listOf(
     "MOVIE" to "Movies",
     "SERIES" to "TV Series",
@@ -58,24 +74,22 @@ val MediaTypeChips: List<Pair<String, String>> = listOf(
     "NSFW" to "NSFW",
 )
 
-/** Reads the "#RRGGBB" the UI settings store, falling back to the upstream brand blue. */
 fun accentColor(value: String): Color =
     runCatching { Color(0xFF000000L or value.removePrefix("#").toLong(16)) }
-        .getOrDefault(CsPrimary)
+        .getOrDefault(CvAccentDefault)
 
-/**
- * Applies the stored accent color over the upstream dark/light palettes, the way the original's
- * UI → Primary color setting recolors the app.
- */
 @Composable
 fun CloudStreamTheme(
     dark: Boolean = true,
-    accent: Color = CsPrimary,
+    accent: Color = CvAccentDefault,
     content: @Composable () -> Unit,
 ) {
-    val base = if (dark) CloudStreamDark else CloudStreamLight
-    MaterialTheme(
-        colorScheme = base.copy(primary = accent),
-        content = content,
+    val base = if (dark) CineVaultDark else CineVaultLight
+    val scheme = base.copy(
+        primary = accent,
+        secondary = accent,
+        primaryContainer = accent.copy(alpha = 0.16f),
+        onPrimaryContainer = accent,
     )
+    MaterialTheme(colorScheme = scheme, content = content)
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,12 +34,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import app.cloudstream.desktop.api.CatalogItem
 import app.cloudstream.desktop.core.legacy.CatalogSection
 import coil3.compose.AsyncImage
@@ -62,10 +69,9 @@ internal fun PosterCell(
     ) {
         Box(
             Modifier.fillMaxWidth()
-                // Upstream's poster aspect ratio, 114 × 180.
-                .aspectRatio(114f / 180f)
-                // Upstream's rounded_image_radius is 10dp.
-                .clip(RoundedCornerShape(10.dp))
+                // Poster ratio 2:3.
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             if (item.posterUrl != null) {
@@ -272,3 +278,238 @@ internal fun RailHeader(name: String) {
 
 /** Upstream's poster cell is 114dp × 180dp. */
 internal val HomePosterWidth = 114.dp
+
+/** Section header: 16sp semi-bold title with optional trailing action. */
+@Composable
+internal fun SectionHeader(
+    title: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    ) {
+        Text(
+            title,
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            TextButton(onClick = onAction) { Text(action, fontSize = 12.sp) }
+        }
+    }
+}
+
+/** Empty state: one sentence plus a primary action. */
+@Composable
+internal fun EmptyState(
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
+    ) {
+        Text(
+            message,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onAction) { Text(actionLabel) }
+        }
+    }
+}
+
+/** Error state: plain-language message, Retry button, optional details expander. */
+@Composable
+internal fun ErrorState(
+    message: String,
+    onRetry: (() -> Unit)? = null,
+    details: String? = null,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
+    ) {
+        Text(
+            message,
+            color = MaterialTheme.colorScheme.error,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
+        if (onRetry != null) {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onRetry) { Text("Retry") }
+        }
+        if (details != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                details,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** Skeleton placeholder box for loading states. */
+@Composable
+internal fun SkeletonBox(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 8.dp,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    )
+}
+
+/** Pill-shaped chip wrapper. */
+@Composable
+internal fun Chip(
+    label: String,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = { onClick?.invoke() },
+        label = { Text(label, fontSize = 12.sp) },
+    )
+}
+
+/** Pill button variants. */
+@Composable
+internal fun PillButton(
+    label: String,
+    onClick: () -> Unit,
+    filled: Boolean = true,
+) {
+    if (filled) {
+        Button(onClick = onClick, shape = RoundedCornerShape(999.dp)) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick, shape = RoundedCornerShape(999.dp)) { Text(label) }
+    }
+}
+
+/** Settings row: label + optional trailing content. */
+@Composable
+internal fun SettingsRow(
+    label: String,
+    description: String? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp)
+            if (description != null) {
+                Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+        }
+        if (trailing != null) trailing()
+    }
+}
+
+/** Switch row. */
+@Composable
+internal fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    description: String? = null,
+) {
+    SettingsRow(label = label, description = description, trailing = {
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange)
+    })
+}
+
+/** Slider row. */
+@Composable
+internal fun SliderRow(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp)
+        androidx.compose.material3.Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
+    }
+}
+
+/** PosterCard: alias-style wrapper over PosterCell with the new 2:3 card. */
+@Composable
+internal fun PosterCard(
+    item: CatalogItem,
+    titleUnder: Boolean,
+    onOpen: (CatalogItem) -> Unit,
+    width: Dp? = null,
+) {
+    PosterCell(item = item, titleUnder = titleUnder, onOpen = onOpen, width = width)
+}
+
+/** Poster rail with arrow buttons (horizontal scroll). */
+@Composable
+internal fun PosterRail(
+    items: List<CatalogItem>,
+    titleUnder: Boolean,
+    onOpen: (CatalogItem) -> Unit,
+    onPrev: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onPrev != null) {
+            androidx.compose.material3.IconButton(onClick = onPrev) {
+                Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Previous")
+            }
+        }
+        PosterRailRow(items = items, titleUnder = titleUnder, onOpen = onOpen)
+        if (onNext != null) {
+            androidx.compose.material3.IconButton(onClick = onNext) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next")
+            }
+        }
+    }
+}
+
+/** IconButton with tooltip. */
+@Composable
+internal fun IconButtonWithTooltip(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.IconButton(onClick = onClick) {
+        Icon(icon, contentDescription = contentDescription)
+    }
+}
+
+/** Toast / status bar placeholder. */
+@Composable
+internal fun StatusBar(message: String?) {
+    if (message != null) {
+        Text(
+            message,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(8.dp),
+        )
+    }
+}
