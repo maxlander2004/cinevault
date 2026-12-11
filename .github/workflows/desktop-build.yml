@@ -52,4 +52,3 @@ jobs:
           releaseBody: "CineVault desktop build for ${{ matrix.platform }}."
           releaseDraft: false
           prerelease: false
-```
