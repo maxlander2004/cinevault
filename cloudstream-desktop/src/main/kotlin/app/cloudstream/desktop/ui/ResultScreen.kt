@@ -89,7 +89,6 @@ import app.cloudstream.desktop.core.legacy.DesktopEpisode
 import app.cloudstream.desktop.core.legacy.EpisodeSelection
 import app.cloudstream.desktop.core.legacy.LegacyCatalog
 import app.cloudstream.desktop.core.legacy.ResultItem
-import androidx.compose.ui.layout.offset
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.DubStatus
@@ -325,7 +324,7 @@ fun ResultScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .offset(y = (-120).dp),
+                    .padding(top = (-120).dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 if (item.posterUrl != null) {
@@ -395,7 +394,7 @@ fun ResultScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .offset(y = (-100).dp),
+                    .padding(top = (-100).dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

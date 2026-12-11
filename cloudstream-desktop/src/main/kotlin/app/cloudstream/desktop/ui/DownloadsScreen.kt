@@ -1,6 +1,7 @@
 package app.cloudstream.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -149,11 +150,13 @@ fun DownloadsScreen(
                                 DownloadManager.cancel(row.task.id)
                                 onStatus("Cancelled ${row.task.title}")
                             },
+                            settings = settings,
                             onDelete = { confirmDelete = row.task },
                             onStatus = onStatus,
                         )
 
                         is DownloadsRow.Batch -> BatchDownloadRow(
+                            settings = settings,
                             group = row.group,
                             tasks = row.tasks,
                             expanded = row.key !in collapsed,
@@ -254,6 +257,7 @@ private fun StatChip(label: String, count: Int, color: Color) {
 @Composable
 private fun DownloadRow(
     task: DownloadTask,
+    settings: Settings,
     onPlay: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
@@ -366,6 +370,7 @@ internal fun batchDetail(progress: BatchProgress): String {
 
 @Composable
 private fun BatchDownloadRow(
+    settings: Settings,
     group: String,
     tasks: List<DownloadTask>,
     expanded: Boolean,
@@ -431,6 +436,7 @@ private fun BatchDownloadRow(
             tasks.forEach { task ->
                 DownloadRow(
                     task = task,
+                    settings = settings,
                     onPlay = { onPlayFile(task.title, downloadsDir.resolve(task.fileName).toString()) },
                     onCancel = {
                         DownloadManager.cancel(task.id)

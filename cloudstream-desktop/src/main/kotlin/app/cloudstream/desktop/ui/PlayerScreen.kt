@@ -53,6 +53,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.cloudstream.desktop.api.StreamLink
@@ -121,6 +132,7 @@ fun PlayerScreen(
     var muted by remember { mutableStateOf(false) }
     var volume by remember { mutableStateOf(100) }
     var autoplayNext by remember { mutableStateOf(settings.autoplayNext) }
+    var controlsVisible by remember { mutableStateOf(true) }
     var watchedMarked by remember(index) { mutableStateOf(false) }
     // Subtitles for the current episode: sidecar files, the source's tracks, plus any the user
     // opens by hand. A null selection means subtitles are off.
@@ -430,7 +442,35 @@ fun PlayerScreen(
         return SubtitleOption(label = name, file = java.nio.file.Paths.get(directory, name))
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    LaunchedEffect(controlsVisible) {
+        if (controlsVisible) {
+            kotlinx.coroutines.delay(3000)
+            controlsVisible = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent()
+                controlsVisible = true
+            }
+        }
+    }.onKeyEvent { event ->
+        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+        when (event.key) {
+            Key.Spacebar -> { val c = video?.mediaPlayer()?.controls(); if (playing) c?.pause() else c?.play(); true }
+            Key.DirectionLeft -> { runCatching { video?.mediaPlayer()?.controls()?.setTime((positionMs-10000).coerceAtLeast(0)) }; true }
+            Key.DirectionRight -> { runCatching { video?.mediaPlayer()?.controls()?.setTime(positionMs+10000) }; true }
+            Key.DirectionUp -> { volume = (volume + 10).coerceAtMost(200); video?.mediaPlayer()?.audio()?.setVolume(volume); true }
+            Key.DirectionDown -> { volume = (volume - 10).coerceAtLeast(0); video?.mediaPlayer()?.audio()?.setVolume(volume); true }
+            Key.M, Key.VolumeMute -> { muted = !muted; video?.mediaPlayer()?.audio()?.setMute(muted); true }
+            Key.C -> { subtitleMenuOpen = !subtitleMenuOpen; true }
+            Key.N -> { session.nextIndex(index)?.let { persistProgress(); index = it }; true }
+            Key.Escape -> { persistAndClose(); true }
+            else -> false
+        }
+    }) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -788,17 +828,9 @@ private fun SubtitleDelayDialog(
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(-5000L, -500L, 0L, 500L, 5000L).forEach { step ->
-                        TextButton(onClick = { onChange(if (step == 0L) 0L else delayMs + step) }) {
-                            Text(
-                                when {
-                                    step == 0L -> "Reset"
-                                    step < 0 -> "−${-step / 1000.0}s"
-                                    else -> "+${step / 1000.0}s"
-                                },
-                            )
-                        }
-                    }
+                    TextButton(onClick = { onChange(delayMs - 100) }) { Text("-100ms") }
+                    TextButton(onClick = { onChange(delayMs + 100) }) { Text("+100ms") }
+                    TextButton(onClick = { onChange(0) }) { Text("Reset") }
                 }
             }
         },
