@@ -1856,17 +1856,30 @@ class MainWindow(QMainWindow):
         self._health_callbacks = []
 
         root = QWidget()
-        layout = QHBoxLayout(root)
+        layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
+        header = QWidget()
+        header.setObjectName("header")
+        hlayout = QHBoxLayout(header)
+        hlayout.setContentsMargins(18, 12, 18, 12)
+        brand = QLabel("CINEVAULT")
+        brand.setObjectName("brand")
+        hlayout.addWidget(brand)
+        hlayout.addStretch(1)
+
         self.nav = QListWidget()
-        self.nav.setObjectName("sidebar")
-        self.nav.setFixedWidth(200)
+        self.nav.setObjectName("nav")
+        self.nav.setFlow(QListWidget.Flow.LeftToRight)
+        self.nav.setWrapping(False)
+        self.nav.setFixedHeight(44)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for name in ("Home", "Browse", "Library", "Downloads", "Settings"):
             self.nav.addItem(name)
         self.nav.currentRowChanged.connect(self._nav_changed)
-        layout.addWidget(self.nav)
+        hlayout.addWidget(self.nav)
+        layout.addWidget(header)
 
         self.stack = QStackedWidget()
         self.home_page = HomePage(self)
@@ -1936,9 +1949,11 @@ class MainWindow(QMainWindow):
         self.setStyleSheet("""
             QWidget { background: #0b0f1a; color: #e6e9f0; font-family: "Segoe UI", "Helvetica Neue", system-ui, sans-serif; }
             QMainWindow { background: #0b0f1a; }
-            QListWidget#sidebar { background: #121826; border: none; border-right: 1px solid #1f2a3d; padding-top: 14px; font-family: system-ui, sans-serif; font-size: 13px; }
-            QListWidget#sidebar::item { padding: 10px 16px; }
-            QListWidget#sidebar::item:selected { background: #f5a623; color: #0b0f1a; }
+            QWidget#header { background: #121826; border-bottom: 1px solid #1f2a3d; }
+            QLabel#brand { color: #f5a623; font-family: system-ui, sans-serif; font-size: 18px; font-weight: 800; letter-spacing: 3px; }
+            QListWidget#nav { background: transparent; border: none; font-family: system-ui, sans-serif; font-size: 13px; }
+            QListWidget#nav::item { padding: 8px 14px; margin: 0 4px; border-radius: 8px; color: #e6e9f0; }
+            QListWidget#nav::item:selected { background: #f5a623; color: #0b0f1a; }
             QLabel#pageTitle { font-size: 26px; font-weight: 700; color: #f5a623; }
             QLabel#muted { color: #9aa3b2; font-family: system-ui, sans-serif; font-size: 12px; }
             QLabel#error { color: #ff6b6b; font-family: system-ui, sans-serif; font-size: 12px; }
