@@ -94,9 +94,9 @@ enum class SettingsPage(val label: String, val icon: ImageVector, val summary: S
 @Composable
 internal fun SectionLabel(text: String) {
     Text(
-        text,
-        color = MaterialTheme.colorScheme.primary,
-        fontSize = 13.sp,
+        text.uppercase(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
     )
