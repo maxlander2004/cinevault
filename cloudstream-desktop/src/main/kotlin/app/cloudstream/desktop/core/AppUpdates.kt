@@ -7,7 +7,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** Kept in step with the release tags this repository publishes. */
 object AppVersion {
-    const val VALUE = "1.5.1"
+    const val VALUE = "1.5.2"
 }
 
 data class UpdateCheck(
