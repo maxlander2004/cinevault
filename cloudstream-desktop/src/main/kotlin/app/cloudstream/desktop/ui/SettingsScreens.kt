@@ -1138,7 +1138,7 @@ fun UpdatesBackupSettings(
     InstalledExtensionsList(extensions = ExtensionHost.loadAll(), installing = null)
 }
 
-private fun appVersion(): String = "1.6.3"
+private fun appVersion(): String = "1.6.4"
 
 // ------------------------------------------------------------------ installed extensions list
 
