@@ -1,1 +1,1 @@
-# cloudstream-desktop
+# CineVault
