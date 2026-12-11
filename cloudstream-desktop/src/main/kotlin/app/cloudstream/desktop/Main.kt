@@ -23,8 +23,18 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
 fun main() {
+    var fatal: Throwable? = null
+    val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+    // Composition runs on the main/UI thread; capture anything that escapes the try below so a
+    // failure in App() still reaches the error screen instead of a blank window.
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+        fatal = throwable
+        previousHandler?.uncaughtException(thread, throwable)
+    }
     try {
-        application {
+        // exitProcessOnException = false keeps a composition failure from killing the JVM before
+        // it can be reported here.
+        application(false) {
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "CineVault",
@@ -36,29 +46,30 @@ fun main() {
             }
         }
     } catch (t: Throwable) {
-        val details = t.stackTraceToString()
-        application {
-            Window(
-                onCloseRequest = ::exitApplication,
-                title = "CineVault",
-                state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
-            ) {
-                window.minimumSize = Dimension(960, 640)
-                Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("CineVault could not start", style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(12.dp))
-                        Text(details, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = {
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(details), null)
-                        }) {
-                            Text("Copy details")
-                        }
+        fatal = t
+    }
+    val error = fatal ?: return
+    application {
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = "CineVault",
+            state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
+        ) {
+            window.minimumSize = Dimension(960, 640)
+            Surface(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("CineVault could not start", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(12.dp))
+                    Text(error.stackTraceToString(), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = {
+                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(error.stackTraceToString()), null)
+                    }) {
+                        Text("Copy details")
                     }
                 }
             }
