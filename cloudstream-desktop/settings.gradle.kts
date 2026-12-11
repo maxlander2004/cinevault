@@ -3,7 +3,9 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
         google()
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+        // Not maven.pkg.jetbrains.space/public/p/compose/dev: that host no longer resolves
+        // (no DNS record), so any dependency request sent to it fails the build on a fresh
+        // machine. Everything this project needs is on the repositories below.
     }
 }
 
@@ -11,8 +13,8 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         google()
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-        // Upstream library dependencies that are only published there.
+        // Upstream library dependencies that are only published there: NiceHttp and
+        // NewPipeExtractor both resolve from JitPack.
         maven("https://jitpack.io")
     }
 }
