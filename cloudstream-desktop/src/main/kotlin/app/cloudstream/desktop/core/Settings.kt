@@ -247,6 +247,11 @@ class Settings {
         get() = get("backup.dir", Paths.get(System.getProperty("user.home"), ".cloudstream-desktop", "backup").toString())
         set(value) = set("backup.dir", value)
 
+    // ---------------------------------------------------------------- Security
+    var appPin: String
+        get() = get("security.pin", "")
+        set(value) = set("security.pin", value)
+
     companion object {
         /** DNS-over-HTTPS resolvers offered in General, by display name. */
         val dohProviders = linkedMapOf(

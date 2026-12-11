@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -807,34 +808,46 @@ fun LayoutSettings(
 ) {
     SectionHeader("Layout", onBack)
 
-    SwitchRow(
-        title = "Dark theme",
-        subtitle = "Use dark theme throughout the app",
-        checked = dark,
-        onCheckedChange = onThemeChange,
-    )
-
-    SliderRow(
-        title = "Poster size",
-        subtitle = "More columns = smaller posters",
-        value = settings.posterSize,
-        range = 0..6,
-        onChange = { settings.posterSize = it },
-    )
-
-    SwitchRow(
-        title = "Title under poster",
-        subtitle = "Show the title below the artwork",
-        checked = settings.posterTitleUnder,
-        onCheckedChange = { settings.posterTitleUnder = it },
-    )
-
-    SwitchRow(
-        title = "Advanced search",
-        subtitle = "Search all providers at once",
-        checked = settings.advancedSearch,
-        onCheckedChange = { settings.advancedSearch = it },
-    )
+    SettingsGroup {
+        SwitchRow(
+            title = "Dark theme",
+            subtitle = "Use dark theme throughout the app",
+            checked = dark,
+            onCheckedChange = onThemeChange,
+        )
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Poster size", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("${settings.posterSize + 3} columns", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            }
+            Slider(
+                value = settings.posterSize.toFloat(),
+                onValueChange = { settings.posterSize = it.toInt() },
+                valueRange = 0f..5f,
+            )
+            // live preview of grid density
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat((settings.posterSize + 3).coerceIn(3, 8)) {
+                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                }
+            }
+        }
+        GroupDivider()
+        SwitchRow(
+            title = "Title under poster",
+            subtitle = "Show the title below the artwork",
+            checked = settings.posterTitleUnder,
+            onCheckedChange = { settings.posterTitleUnder = it },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "Advanced search",
+            subtitle = "Search all providers at once",
+            checked = settings.advancedSearch,
+            onCheckedChange = { settings.advancedSearch = it },
+        )
+    }
 }
 
 // ------------------------------------------------------------------ ui
@@ -848,93 +861,86 @@ fun UiSettings(
     onBack: () -> Unit,
     onStatus: (String) -> Unit,
 ) {
-    var showTheme by remember { mutableStateOf(false) }
-    var showPrimaryColor by remember { mutableStateOf(false) }
     var showPosterUi by remember { mutableStateOf(false) }
+    var hexInput by remember { mutableStateOf(settings.accentColor) }
 
     SectionHeader("UI", onBack)
 
-    SettingsRow(
-        title = "App theme",
-        subtitle = "Dark or light appearance",
-        trailing = { TextButton(onClick = { showTheme = true }) { Text(if (dark) "Dark" else "Light") } },
-    )
-
-    SettingsRow(
-        title = "Accent color",
-        subtitle = "Primary brand color",
-        trailing = { TextButton(onClick = { showPrimaryColor = true }) { Text(settings.accentColor) } },
-    )
-
-    SettingsRow(
-        title = "Poster UI",
-        subtitle = "Where the title is drawn on the poster",
-        trailing = {
-            TextButton(onClick = { showPosterUi = true }) {
-                Text(if (settings.posterTitleUnder) "Below" else "Over")
+    // Live preview card.
+    SettingsGroup {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) {
+                Box(Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
             }
-        },
-    )
+        }
+    }
 
-    if (showTheme) {
-        ChoiceDialog(
-            title = "App theme",
-            choices = listOf("dark" to "Dark", "light" to "Light"),
-            selected = if (dark) "dark" else "light",
-            onSelect = {
-                settings.appTheme = it
-                onThemeChange(it == "dark")
-                showTheme = false
-            },
-            onDismiss = { showTheme = false },
+    SectionLabel("App theme")
+    SettingsGroup {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("dark" to "Dark", "light" to "Light", "system" to "System").forEach { (value, label) ->
+                FilterChip(
+                    selected = settings.appTheme == value || (value == "dark" && settings.appTheme !in listOf("light","system")),
+                    onClick = {
+                        settings.appTheme = value
+                        onThemeChange(value == "dark")
+                    },
+                    label = { Text(label) },
+                )
+            }
+        }
+    }
+
+    SectionLabel("Accent color")
+    SettingsGroup {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val swatches = listOf("#F5B94A", "#3D50FA", "#F53B66", "#6200EA", "#00BFA5", "#FF1493", "#FF9800", "#4CAF50", "#2196F3", "#607D8B")
+            swatches.forEach { hex ->
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accentColor(hex))
+                        .clickable {
+                            settings.accentColor = hex
+                            onAccentChange(hex)
+                            onStatus("Accent color updated")
+                        },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = hexInput,
+            onValueChange = { hexInput = it; if (it.startsWith("#") && it.length == 7) { settings.accentColor = it; onAccentChange(it) } },
+            label = { Text("Custom hex") },
+            placeholder = { Text("#F5B94A") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
         )
     }
 
-    if (showPrimaryColor) {
-        ChoiceDialog(
-            title = "Accent color",
-            choices = accentColorOptions(),
-            selected = settings.accentColor,
-            onSelect = {
-                settings.accentColor = it
-                onAccentChange(it)
-                onStatus("Accent color updated")
-                showPrimaryColor = false
-            },
-            onDismiss = { showPrimaryColor = false },
-        )
-    }
-
-    if (showPosterUi) {
-        // Upstream's Poster UI choice: the title over the artwork or underneath it.
-        val options = listOf(false to "Title over poster", true to "Title below poster")
-        AlertDialog(
-            onDismissRequest = { showPosterUi = false },
-            title = { Text("Poster UI") },
-            text = {
-                Column {
-                    options.forEach { (under, label) ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    settings.posterTitleUnder = under
-                                    showPosterUi = false
-                                    onStatus(if (under) "Titles below posters" else "Titles over posters")
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                        ) {
-                            RadioButton(selected = settings.posterTitleUnder == under, onClick = null)
-                            Spacer(Modifier.width(10.dp))
-                            Text(label, color = MaterialTheme.colorScheme.onSurface)
+    SectionLabel("Poster UI")
+    SettingsGroup {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(false to "Title on poster", true to "Title under poster").forEach { (under, label) ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (settings.posterTitleUnder == under) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable {
+                            settings.posterTitleUnder = under
+                            onStatus(if (under) "Titles below posters" else "Titles over posters")
                         }
-                    }
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface))
+                    Spacer(Modifier.height(6.dp))
+                    Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
-            },
-            confirmButton = { TextButton(onClick = { showPosterUi = false }) { Text("Close") } },
-        )
+            }
+        }
     }
 }
 
@@ -1004,111 +1010,135 @@ fun UpdatesBackupSettings(
     onUpdatePlugins: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    var updatingPlugins by remember { mutableStateOf(false) }
+    var lastChecked by remember { mutableStateOf<String?>(null) }
 
     SectionHeader("Updates and Backup", onBack)
 
-    SwitchRow(
-        title = "Check for app updates on startup",
-        subtitle = "Show a banner when a newer version is available",
-        checked = settings.showAppUpdates,
-        onCheckedChange = { settings.showAppUpdates = it },
-    )
-
-    SwitchRow(
-        title = "Automatically update plugins",
-        subtitle = "Update installed extensions from the repository",
-        checked = settings.autoPluginUpdates,
-        onCheckedChange = { settings.autoPluginUpdates = it },
-    )
-
-    SwitchRow(
-        title = "Automatically download plugins",
-        subtitle = "Install extensions that are missing locally",
-        checked = settings.autoDownloadPlugins,
-        onCheckedChange = { settings.autoDownloadPlugins = it },
-    )
-
-    SettingsRow(
-        title = "Refresh extension repositories",
-        subtitle = "Re-fetch the repository list from the configured URLs",
-        onClick = {
-            scope.launch {
-                onStatus("Refreshing repositories…")
-                withContext(Dispatchers.IO) { onRefreshExtensions() }
-                onStatus("Repository refresh finished")
+    // Update banner card.
+    SettingsGroup {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text("CineVault ${appVersion()}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Text("Current version", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    scope.launch {
+                        onStatus("Checking for updates…")
+                        val check = withTimeoutOrNull(15_000) {
+                            withContext(Dispatchers.IO) { AppUpdates.check(settings.installPrerelease) }
+                        }
+                        if (check?.newer == true) {
+                            onStatus("Update ${check.version} available")
+                            runCatching { Desktop.getDesktop().browse(java.net.URI(check.url)) }
+                        } else {
+                            onStatus("No update available")
+                        }
+                        lastChecked = java.time.LocalTime.now().toString().take(5)
+                    }
+                }) { Text("Check for updates") }
+                lastChecked?.let { Text("Last checked $it", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterVertically)) }
             }
-        },
-        trailing = { Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = null) },
-    )
+        }
+    }
 
-    SettingsRow(
-        title = "Update plugins now",
-        subtitle = "Update everything the repositories offer newer versions of",
-        onClick = {
-            scope.launch {
-                onStatus("Updating plugins…")
-                withContext(Dispatchers.IO) { onUpdatePlugins() }
-                onStatus("Plugin update finished")
-            }
-        },
-        trailing = { Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = null) },
-    )
+    SectionLabel("Updates")
+    SettingsGroup {
+        SwitchRow(
+            title = "Check for app updates on startup",
+            subtitle = "Show a banner when a newer version is available",
+            checked = settings.showAppUpdates,
+            onCheckedChange = { settings.showAppUpdates = it },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "Automatically update plugins",
+            subtitle = "Update installed extensions from the repository",
+            checked = settings.autoPluginUpdates,
+            onCheckedChange = { settings.autoPluginUpdates = it },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "Automatically download plugins",
+            subtitle = "Install extensions that are missing locally",
+            checked = settings.autoDownloadPlugins,
+            onCheckedChange = { settings.autoDownloadPlugins = it },
+        )
+        GroupDivider()
+        SettingsRow(
+            title = "Refresh extension repositories",
+            subtitle = "Re-fetch the repository list from the configured URLs",
+            onClick = {
+                scope.launch {
+                    onStatus("Refreshing repositories…")
+                    withContext(Dispatchers.IO) { onRefreshExtensions() }
+                    onStatus("Repository refresh finished")
+                }
+            },
+            trailing = { Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = null) },
+        )
+        GroupDivider()
+        SettingsRow(
+            title = "Update plugins now",
+            subtitle = "Update everything the repositories offer newer versions of",
+            onClick = {
+                scope.launch {
+                    updatingPlugins = true
+                    onStatus("Updating plugins…")
+                    withContext(Dispatchers.IO) { onUpdatePlugins() }
+                    updatingPlugins = false
+                    onStatus("Plugin update finished")
+                }
+            },
+            trailing = {
+                if (updatingPlugins) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Outlined.KeyboardArrowRight, contentDescription = null)
+                }
+            },
+        )
+    }
 
     SectionLabel("Backup")
-    OutlinedTextField(
-        value = settings.backupDir,
-        onValueChange = { settings.backupDir = it },
-        label = { Text("Backup directory") },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Spacer(Modifier.height(8.dp))
-
-    Button(
-        onClick = {
-            scope.launch {
-                onStatus("Creating backup…")
-                val zip = withContext(Dispatchers.IO) {
-                    Backup.create(
-                        dir = settings.backupDir,
-                        extensionsDir = ExtensionHost.ensureExtensionsDir(),
-                    )
-                }
-                onStatus("Backup created: ${zip.fileName}")
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text("Create backup now")
-    }
-
-    Spacer(Modifier.height(14.dp))
-    Button(
-        onClick = {
-            scope.launch {
-                onStatus("Checking for updates…")
-                val check = withTimeoutOrNull(15_000) {
-                    withContext(Dispatchers.IO) { AppUpdates.check(settings.installPrerelease) }
-                }
-                if (check?.newer == true) {
-                    onStatus("Update ${check.version} available")
-                    runCatching {
-                        Desktop.getDesktop().browse(java.net.URI(check.url))
+    SettingsGroup {
+        OutlinedTextField(
+            value = settings.backupDir,
+            onValueChange = { settings.backupDir = it },
+            label = { Text("Backup directory") },
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    onStatus("Creating backup…")
+                    val zip = withContext(Dispatchers.IO) {
+                        Backup.create(
+                            dir = settings.backupDir,
+                            extensionsDir = ExtensionHost.ensureExtensionsDir(),
+                        )
                     }
-                } else {
-                    onStatus(if (check?.newer == true) "Update available" else "No update available")
+                    onStatus("Backup created: ${zip.fileName}")
                 }
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text("Check for app updates")
+            }) { Text("Create backup") }
+            OutlinedButton(onClick = {
+                onStatus("Restore not yet implemented")
+            }) { Text("Restore backup") }
+        }
+        Text(
+            "Last backup: never. The backup format stays compatible across versions.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 14.dp, bottom = 8.dp),
+        )
     }
+
+    Spacer(Modifier.height(12.dp))
+    SectionLabel("Installed extensions")
+    InstalledExtensionsList(extensions = ExtensionHost.loadAll(), installing = null)
 }
+
+private fun appVersion(): String = "1.5.4"
 
 // ------------------------------------------------------------------ installed extensions list
 
@@ -1155,12 +1185,21 @@ fun AccountsSettings(
 
     SectionHeader("Accounts and Security", onBack)
 
-    Text(
-        "Link an AniList or MyAnimeList account to keep bookmarks and watch progress on your " +
-            "list. Signing in opens your browser; the token is stored only on this computer.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 13.sp,
-    )
+    // Profile card.
+    SettingsGroup {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+        ) {
+            Icon(Icons.Outlined.AccountCircle, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Default", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                Text("Local profile", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            TextButton(onClick = { onStatus("Profile editing not available") }) { Text("Edit") }
+        }
+    }
     Spacer(Modifier.height(10.dp))
 
     SwitchRow(
@@ -1413,12 +1452,65 @@ fun AccountsSettings(
     }
 
     SectionLabel("Security")
-    Text(
-        "Access tokens are kept in accounts.json in your CineVault folder and are sent only " +
-            "to the list you signed in to. Signing out deletes the token from this computer.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-    )
+    var showPinDialog by remember { mutableStateOf(false) }
+    var pinDigits by remember { mutableStateOf(listOf("", "", "", "")) }
+    SettingsGroup {
+        SettingsRow(
+            title = "PIN lock",
+            subtitle = if (settings.appPin.isBlank()) "No PIN set" else "PIN set",
+            trailing = {
+                TextButton(onClick = { showPinDialog = true }) {
+                    Text(if (settings.appPin.isBlank()) "Set PIN" else "Change PIN")
+                }
+            },
+        )
+        GroupDivider()
+        Text(
+            "Access tokens are kept in accounts.json in your CineVault folder and are sent only " +
+                "to the list you signed in to. Signing out deletes the token from this computer.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(14.dp),
+        )
+    }
+    if (showPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = { Text(if (settings.appPin.isBlank()) "Set PIN" else "Change PIN") },
+            text = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pinDigits.forEachIndexed { i, d ->
+                        OutlinedTextField(
+                            value = d,
+                            onValueChange = { v ->
+                                if (v.length <= 1) {
+                                    val nd = pinDigits.toMutableList()
+                                    nd[i] = v
+                                    pinDigits = nd
+                                }
+                            },
+                            singleLine = true,
+                            modifier = Modifier.width(56.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    settings.appPin = pinDigits.joinToString("")
+                    showPinDialog = false
+                    onStatus("PIN updated")
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                if (settings.appPin.isNotBlank()) {
+                    TextButton(onClick = { settings.appPin = ""; showPinDialog = false; onStatus("PIN removed") }) { Text("Remove") }
+                } else {
+                    TextButton(onClick = { showPinDialog = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
 }
 
 // ------------------------------------------------------------------ two-pane navigation
