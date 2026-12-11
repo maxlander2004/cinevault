@@ -9,7 +9,7 @@ plugins {
 
 val appVersion = providers.gradleProperty("appVersion")
     .orElse(providers.environmentVariable("APP_VERSION"))
-    .orElse("1.6.1")
+    .orElse("1.6.2")
     .get()
 
 group = "app.cloudstream.desktop"
@@ -250,7 +250,7 @@ compose.desktop {
         nativeDistributions {
             // .msi / .exe can only be produced on Windows (jpackage + WiX).
             // .deb is produced on Linux, .dmg on macOS.
-            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "CineVault"
             packageVersion = appVersion
 
@@ -277,6 +277,11 @@ compose.desktop {
             linux {
                 iconFile.set(project.file("assets/icon.png"))
                 menuGroup = "CineVault"
+            }
+
+            macOS {
+                iconFile.set(project.file("assets/icon.icns"))
+                bundleID = "com.cinevault.app"
             }
         }
     }
