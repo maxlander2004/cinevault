@@ -22,7 +22,7 @@ data class UpdateCheck(
  * the Android app performs against the CloudStream repository.
  */
 object AppUpdates {
-    const val REPOSITORY = "maxlander2004/cinevault"
+    const val REPOSITORY = "maxlander2004/kindvault"
 
     suspend fun check(includePrerelease: Boolean): UpdateCheck? {
         val endpoint = if (includePrerelease) {

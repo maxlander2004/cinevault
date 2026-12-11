@@ -3,8 +3,8 @@
 Run from the streaming-platform directory:
     python build.py
 
-The output is dist/CineVault/CineVault.exe on Windows, or
-dist/CineVault/CineVault elsewhere. Zip the whole dist/CineVault folder and
+The output is dist/KindVault/KindVault.exe on Windows, or
+dist/KindVault/KindVault elsewhere. Zip the whole dist/KindVault folder and
 ship it.
 """
 
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 PyInstaller.__main__.run([
     "desktop.py",
-    "--name", "CineVault",
+    "--name", "KindVault",
     "--noconfirm",
     "--clean",
     "--windowed",
@@ -28,4 +28,4 @@ PyInstaller.__main__.run([
     "--hidden-import", "PyQt6.QtMultimediaWidgets",
 ])
 
-print("Build finished. See dist/CineVault/")
+print("Build finished. See dist/KindVault/")

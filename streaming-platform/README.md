@@ -1,4 +1,4 @@
-# CineVault
+# KindVault
 
 A native desktop app that reads Synthetiq-Modules and CloudStream extension repositories, plus any custom repositories you add.
 
@@ -75,11 +75,11 @@ A coloured dot shows the state of every item, repository and card:
 
 Press **Check links** in Browse, **Test all sources** in Settings, **Test all** in the Sources box, or **Check link** in an item window. **Test all** tests every link in both lanes at the same time and lights them all. Results are saved for 6 hours, so the window opens with the last result. A result from another quality is not reused.
 
-A CloudStream plugin (`.jar`) is a program, not a video. The app cannot run it, so the plugin stays yellow until the item gives a direct media link. Repositories that give a stream link turn green.
+A Extension plugin (`.jar`) is a program, not a video. The app cannot run it, so the plugin stays yellow until the item gives a direct media link. Repositories that give a stream link turn green.
 
 ## Primary and secondary sources
 
-The app has two lanes: the **synthetic server** and the **CloudStream repositories**. One lane is primary and the other is the fallback. The synthetic server is primary by default.
+The app has two lanes: the **synthetic server** and the **Extension repositories**. One lane is primary and the other is the fallback. The synthetic server is primary by default.
 
 When the same title is in both lanes, the app shows it once. The primary copy shows first and its link is used first. If that link fails, the app tries the fallback copy.
 
@@ -87,7 +87,7 @@ Open the floating **Sources** box to see a big light for the synthetic server an
 
 ## Build the Windows EXE
 
-`.github/workflows/streaming-platform-exe.yml` runs the tests and builds the app on a Windows runner with PyInstaller. It runs on every change under `streaming-platform/`, on a manual run, and on a `streaming-v*` tag. The EXE is in the `streaming-platform-windows` artifact as `CineVault-windows.zip`. A tag run also adds the zip to that GitHub Release.
+`.github/workflows/streaming-platform-exe.yml` runs the tests and builds the app on a Windows runner with PyInstaller. It runs on every change under `streaming-platform/`, on a manual run, and on a `streaming-v*` tag. The EXE is in the `streaming-platform-windows` artifact as `KindVault-windows.zip`. A tag run also adds the zip to that GitHub Release.
 
 To build on your own Windows machine:
 
@@ -97,7 +97,7 @@ cd streaming-platform
 python build.py
 ```
 
-The app is in `dist/CineVault/`.
+The app is in `dist/KindVault/`.
 
 ## DNS
 
@@ -149,8 +149,8 @@ Only PyQt6 is needed for the native window. The web fallback uses the standard l
 
 ## Where files go
 
-- App data: `~/.local/share/CineVault` (Linux), `%APPDATA%\CineVault` (Windows), `~/Library/Application Support/CineVault` (macOS)
-- Downloads: your `Downloads/CineVault` folder by default. You can change it in Settings.
+- App data: `~/.local/share/KindVault` (Linux), `%APPDATA%\KindVault` (Windows), `~/Library/Application Support/KindVault` (macOS)
+- Downloads: your `Downloads/KindVault` folder by default. You can change it in Settings.
 
 ## Build a standalone executable
 

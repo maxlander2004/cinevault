@@ -163,7 +163,7 @@ tasks.register<Exec>("verifyRuntime") {
     description = "Render a headless Compose frame from the packaged app image"
     dependsOn("createDistributable", "testClasses")
 
-    val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/CloudStream")
+            val imageDir = layout.buildDirectory.dir("compose/binaries/main/app/KindVault")
     val testClassesDir = layout.buildDirectory.dir("classes/kotlin/test")
     val launcher = javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(21)
@@ -246,7 +246,7 @@ compose.desktop {
             // .msi / .exe can only be produced on Windows (jpackage + WiX).
             // .deb is produced on Linux, .dmg on macOS.
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
-            packageName = "CloudStream"
+            packageName = "KindVault"
             packageVersion = "1.5.1"
 
             // jpackage builds the bundled runtime with jlink, whose default module set has no
@@ -255,13 +255,13 @@ compose.desktop {
             // downloader, subtitles and DNS-over-HTTPS all use it. Extensions add further
             // reflective JDK use, so ship every module instead of guessing per release.
             includeAllModules = true
-            description = "CloudStream Desktop"
-            vendor = "CloudStream Desktop"
+            description = "KindVault Desktop"
+            vendor = "KindVault Desktop"
             copyright = "GPL-3.0-or-later"
 
             windows {
                 iconFile.set(project.file("assets/icon.ico"))
-                menuGroup = "CloudStream"
+                menuGroup = "KindVault"
                 shortcut = true
                 dirChooser = true
                 // Stable GUID so upgrades replace the previous install instead of stacking.
@@ -270,7 +270,7 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("assets/icon.png"))
-                menuGroup = "CloudStream"
+                menuGroup = "KindVault"
             }
         }
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native PyQt6 desktop application for CineVault, a movie streaming app.
+"""Native PyQt6 desktop application for KindVault, a movie streaming app.
 
 This is the primary UI. The local web page in app.py remains only as a
 fallback for machines where Qt cannot start.
@@ -386,7 +386,7 @@ class BrowsePage(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.apply_filter)
         self.source = QComboBox()
-        self.source.addItems(["All sources", "Synthetiq", "CloudStream", "Custom"])
+        self.source.addItems(["All sources", "Synthetiq", "Extensions", "Custom"])
         self.source.currentIndexChanged.connect(self.apply_filter)
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.window.refresh_catalogs)
@@ -674,7 +674,7 @@ class HomePage(QWidget):
         layout.setSpacing(14)
 
         head = QHBoxLayout()
-        brand = QLabel("STREAMING PLATFORM")
+        brand = QLabel("KINDVAULT")
         brand.setObjectName("homeBrand")
         head.addWidget(brand)
         head.addStretch(1)
@@ -1274,8 +1274,8 @@ class SettingsPage(QWidget):
     def show_about(self):
         QMessageBox.about(
             self,
-            "About CineVault",
-            "<h2>CineVault</h2>"
+            "About KindVault",
+            "<h2>KindVault</h2>"
             "<p>A native desktop app to stream movies.</p>"
             "<p>Play and download at the quality you choose, from 320p up to 4K. "
             "If a stream does not have that quality, the app uses the next one that is there.</p>"
@@ -1844,7 +1844,7 @@ class SourcesPanel(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("CineVault")
+        self.setWindowTitle("KindVault")
         self.resize(1180, 760)
 
         self.catalogs = []
@@ -1934,51 +1934,51 @@ class MainWindow(QMainWindow):
 
     def apply_style(self):
         self.setStyleSheet("""
-            QWidget { background: #f6f4ee; color: #1e2a32; font-family: "Iowan Old Style", Georgia, serif; }
-            QMainWindow { background: #f6f4ee; }
-            QListWidget#sidebar { background: #ffffff; border: none; border-right: 1px solid #d9d4c7; padding-top: 14px; font-family: system-ui, sans-serif; font-size: 13px; }
+            QWidget { background: #0b0f1a; color: #e6e9f0; font-family: "Segoe UI", "Helvetica Neue", system-ui, sans-serif; }
+            QMainWindow { background: #0b0f1a; }
+            QListWidget#sidebar { background: #121826; border: none; border-right: 1px solid #1f2a3d; padding-top: 14px; font-family: system-ui, sans-serif; font-size: 13px; }
             QListWidget#sidebar::item { padding: 10px 16px; }
-            QListWidget#sidebar::item:selected { background: #0b6b53; color: #ffffff; }
-            QLabel#pageTitle { font-size: 26px; font-weight: 600; }
-            QLabel#muted { color: #6b7780; font-family: system-ui, sans-serif; font-size: 12px; }
-            QLabel#error { color: #8a2b2b; font-family: system-ui, sans-serif; font-size: 12px; }
-            QWidget#downloadRow { background: #ffffff; border: 1px solid #d9d4c7; border-radius: 8px; }
-            QPushButton { background: #0b6b53; color: #ffffff; border: 1px solid #0b6b53; border-radius: 6px; padding: 7px 12px; font-family: system-ui, sans-serif; font-size: 12px; }
-            QPushButton:hover { background: #095a46; }
-            QLineEdit, QComboBox, QListWidget, QTextBrowser { background: #ffffff; border: 1px solid #d9d4c7; border-radius: 6px; font-family: system-ui, sans-serif; font-size: 13px; }
+            QListWidget#sidebar::item:selected { background: #f5a623; color: #0b0f1a; }
+            QLabel#pageTitle { font-size: 26px; font-weight: 700; color: #f5a623; }
+            QLabel#muted { color: #9aa3b2; font-family: system-ui, sans-serif; font-size: 12px; }
+            QLabel#error { color: #ff6b6b; font-family: system-ui, sans-serif; font-size: 12px; }
+            QWidget#downloadRow { background: #121826; border: 1px solid #1f2a3d; border-radius: 10px; }
+            QPushButton { background: #f5a623; color: #0b0f1a; border: 1px solid #f5a623; border-radius: 8px; padding: 7px 12px; font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600; }
+            QPushButton:hover { background: #ffb84d; }
+            QLineEdit, QComboBox, QListWidget, QTextBrowser { background: #121826; border: 1px solid #1f2a3d; border-radius: 8px; font-family: system-ui, sans-serif; font-size: 13px; color: #e6e9f0; }
             QListWidget::item { padding: 6px; }
-            QListWidget::item:selected { background: #e3f0ea; color: #1e2a32; }
-            QTabWidget::pane { border: 1px solid #d9d4c7; }
-            QProgressBar { border: 1px solid #d9d4c7; border-radius: 4px; text-align: center; height: 16px; background: #ffffff; }
-            QProgressBar::chunk { background: #0b6b53; }
+            QListWidget::item:selected { background: #1f2a3d; color: #f5a623; }
+            QTabWidget::pane { border: 1px solid #1f2a3d; }
+            QProgressBar { border: 1px solid #1f2a3d; border-radius: 6px; text-align: center; height: 16px; background: #121826; }
+            QProgressBar::chunk { background: #f5a623; }
 
-            QWidget#home { background: #141414; }
-            QWidget#homeHolder { background: #141414; }
-            QLabel#homeBrand { color: #e50914; font-family: system-ui, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 2px; }
-            QLineEdit#homeSearch { background: #232323; color: #ffffff; border: 1px solid #3a3a3a; border-radius: 18px; padding: 8px 14px; font-size: 14px; }
-            QLabel#homeStatus { color: #b3b3b3; font-family: system-ui, sans-serif; font-size: 12px; }
-            QLabel#shelfTitle { color: #ffffff; font-family: system-ui, sans-serif; font-size: 17px; font-weight: 600; }
+            QWidget#home { background: #050810; }
+            QWidget#homeHolder { background: #050810; }
+            QLabel#homeBrand { color: #f5a623; font-family: system-ui, sans-serif; font-size: 16px; font-weight: 800; letter-spacing: 3px; }
+            QLineEdit#homeSearch { background: #121826; color: #e6e9f0; border: 1px solid #1f2a3d; border-radius: 20px; padding: 8px 14px; font-size: 14px; }
+            QLabel#homeStatus { color: #9aa3b2; font-family: system-ui, sans-serif; font-size: 12px; }
+            QLabel#shelfTitle { color: #f5a623; font-family: system-ui, sans-serif; font-size: 18px; font-weight: 700; }
             QWidget#homeHolder QWidget, QWidget#home QScrollArea QWidget { background: transparent; }
-            QPushButton#homeToggle { background: #232323; color: #ffffff; border: 1px solid #3a3a3a; border-radius: 15px; padding: 6px 16px; }
-            QPushButton#homeToggle:checked { background: #e50914; border-color: #e50914; }
-            QPushButton#homeCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2c2c2c, stop:1 #171717); color: #ffffff; border: 1px solid #333333; border-radius: 8px; text-align: left; padding: 10px; font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600; }
-            QPushButton#homeCard:hover { border: 1px solid #e50914; }
-            QWidget#home QScrollArea { background: #141414; border: none; }
-            QWidget#home QScrollBar:horizontal { background: #141414; height: 8px; }
-            QWidget#home QScrollBar::handle:horizontal { background: #3a3a3a; border-radius: 4px; }
+            QPushButton#homeToggle { background: #121826; color: #e6e9f0; border: 1px solid #1f2a3d; border-radius: 18px; padding: 6px 16px; }
+            QPushButton#homeToggle:checked { background: #f5a623; color: #0b0f1a; border-color: #f5a623; }
+            QPushButton#homeCard { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1a2236, stop:1 #0b0f1a); color: #e6e9f0; border: 1px solid #1f2a3d; border-radius: 10px; text-align: left; padding: 10px; font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600; }
+            QPushButton#homeCard:hover { border: 1px solid #f5a623; }
+            QWidget#home QScrollArea { background: #050810; border: none; }
+            QWidget#home QScrollBar:horizontal { background: #050810; height: 8px; }
+            QWidget#home QScrollBar::handle:horizontal { background: #1f2a3d; border-radius: 4px; }
 
-            QDialog#player { background: #0e0e0e; }
-            QDialog#player QLabel { color: #d8d8d8; font-family: system-ui, sans-serif; font-size: 12px; }
-            QLabel#playerLabel { color: #bdbdbd; }
-            QListWidget#playlist { background: #1a1a1a; color: #e0e0e0; border: 1px solid #333333; border-radius: 6px; }
+            QDialog#player { background: #050810; }
+            QDialog#player QLabel { color: #d8d8e0; font-family: system-ui, sans-serif; font-size: 12px; }
+            QLabel#playerLabel { color: #9aa3b2; }
+            QListWidget#playlist { background: #121826; color: #e0e0e0; border: 1px solid #1f2a3d; border-radius: 8px; }
             QListWidget#playlist::item { padding: 6px; border-radius: 6px; }
-            QListWidget#playlist::item:selected { background: #e50914; color: #ffffff; }
+            QListWidget#playlist::item:selected { background: #f5a623; color: #0b0f1a; }
 
-            QPushButton#sourceFab { background: #e50914; color: #ffffff; border: none; border-radius: 12px; font-size: 22px; }
-            QPushButton#sourceFab:hover { background: #ff1a25; }
-            QDialog#sourcesPanel { background: #ffffff; }
-            QPushButton#laneButton { background: #f0ede4; color: #1e2a32; border: 1px solid #d9d4c7; border-radius: 8px; padding: 8px; text-align: left; }
-            QPushButton#laneButton:hover { background: #e3f0ea; border-color: #0b6b53; }
+            QPushButton#sourceFab { background: #f5a623; color: #0b0f1a; border: none; border-radius: 14px; font-size: 22px; }
+            QPushButton#sourceFab:hover { background: #ffb84d; }
+            QDialog#sourcesPanel { background: #0b0f1a; }
+            QPushButton#laneButton { background: #121826; color: #e6e9f0; border: 1px solid #1f2a3d; border-radius: 10px; padding: 8px; text-align: left; }
+            QPushButton#laneButton:hover { background: #1f2a3d; border-color: #f5a623; }
         """)
 
     # --- navigation ---
@@ -2242,8 +2242,8 @@ def log_crash(exc_type, exc_value, exc_tb):
 
 def run():
     app = QApplication(sys.argv)
-    app.setApplicationName("CineVault")
-    app.setApplicationDisplayName("CineVault")
+    app.setApplicationName("KindVault")
+    app.setApplicationDisplayName("KindVault")
     icon = app_icon()
     app.setWindowIcon(icon)
     sys.excepthook = log_crash
