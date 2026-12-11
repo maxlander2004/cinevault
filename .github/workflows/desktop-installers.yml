@@ -132,7 +132,7 @@ jobs:
           VERSION="${VERSION#v}"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Test
-        run: xvfb-run -a ./gradlew test --console=plain -PappVersion=${{ env.APP_VERSION }}
+        run: ./gradlew test --console=plain -PappVersion=${{ env.APP_VERSION }}
         shell: bash
       - name: Verify packaged runtime (headless render)
         run: ./gradlew verifyRuntime --console=plain -PappVersion=${{ env.APP_VERSION }}
