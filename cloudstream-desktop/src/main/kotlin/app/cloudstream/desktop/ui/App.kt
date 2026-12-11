@@ -129,6 +129,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.foundation.layout.heightIn
 private enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Outlined.Home),
     Search("Search", Icons.Outlined.Search),
@@ -1447,113 +1448,208 @@ private fun SearchScreen(
     posterSize: Int,
     titleUnder: Boolean,
 ) {
-    Text("Search", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
-    Spacer(Modifier.height(14.dp))
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
-    // Upstream's search bar: a rounded field with a leading icon; Enter runs the search.
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text("Search") },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
-                }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(24.dp),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        modifier = Modifier.width(520.dp),
-    )
+    var segment by remember { mutableStateOf(0) }
+    val segments = listOf("All", "Movies", "Series", "Anime", "Live")
 
-    Spacer(Modifier.height(10.dp))
-
-    // Upstream's media-type chips also sit on the search screen.
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MediaTypeChips.forEach { (media, label) ->
-            FilterChip(
-                selected = preferredMedia.isEmpty() || media in preferredMedia,
-                onClick = { onToggleMedia(media) },
-                label = { Text(label, fontSize = 11.sp) },
-            )
-        }
+    fun matchesSegment(item: CatalogItem): Boolean {
+        if (segment == 0) return true
+        val target = when (segment) {
+            1 -> ItemType.MOVIE
+            2 -> ItemType.SERIES
+            3 -> ItemType.ANIME
+            4 -> ItemType.LIVE
+            else -> null
+        } ?: return true
+        return item.type == target
     }
 
-    // Upstream shows the recent searches while the field is empty.
-    if (query.isBlank() && searches.isNotEmpty() && items.isEmpty() && searchGroups.isEmpty() && !searching) {
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "Recent searches",
-                color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClearSearches) { Text("Clear history", fontSize = 12.sp) }
-        }
+    Column(Modifier.fillMaxSize()) {
+        // Large search field.
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("Search") },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(999.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .focusRequester(focusRequester),
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        // Media-type chips.
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            searches.forEach { entry ->
+            MediaTypeChips.forEach { (media, label) ->
                 FilterChip(
-                    selected = false,
-                    onClick = {
-                        onQueryChange(entry)
-                        onSubmit()
-                    },
-                    label = { Text(entry, fontSize = 12.sp) },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Remove $entry",
-                            modifier = Modifier.size(16.dp).clickable { onRemoveSearch(entry) },
-                        )
-                    },
+                    selected = preferredMedia.isEmpty() || media in preferredMedia,
+                    onClick = { onToggleMedia(media) },
+                    label = { Text(label, fontSize = 11.sp) },
                 )
             }
         }
-    }
 
-    Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(16.dp))
 
-    when {
-        searching -> Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(12.dp))
-            Text("Searching…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (query.isBlank()) {
+            // Recent searches.
+            if (searches.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Recent searches", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onClearSearches) { Text("Clear history", fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    searches.forEach { entry ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                onQueryChange(entry)
+                                onSubmit()
+                            },
+                            label = { Text(entry, fontSize = 12.sp) },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Remove $entry",
+                                    modifier = Modifier.size(16.dp).clickable { onRemoveSearch(entry) },
+                                )
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+
+            // Browse by type tiles.
+            Text("Browse by type", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TypeTile(label = "Movies", gradient = Brush.linearGradient(listOf(Color(0xFF3A2A1A), Color(0xFF1A1408))))
+                TypeTile(label = "TV Series", gradient = Brush.linearGradient(listOf(Color(0xFF1A2A3A), Color(0xFF0A1418))))
+                TypeTile(label = "Anime", gradient = Brush.linearGradient(listOf(Color(0xFF2A1A3A), Color(0xFF140818))))
+                TypeTile(label = "Live", gradient = Brush.linearGradient(listOf(Color(0xFF1A3A2A), Color(0xFF081814))))
+            }
+
+            return@Column
         }
 
-        failure != null -> Text(failure, color = MaterialTheme.colorScheme.error)
+        // Segmented control.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            segments.forEachIndexed { index, label ->
+                FilterChip(
+                    selected = segment == index,
+                    onClick = { segment = index },
+                    label = { Text(label, fontSize = 12.sp) },
+                )
+            }
+        }
 
-        advanced && searchGroups.isNotEmpty() -> GroupedResults(
-            groups = searchGroups,
-            posterSize = posterSize,
-            titleUnder = titleUnder,
-            onOpen = onOpen,
-        )
+        Spacer(Modifier.height(12.dp))
 
-        items.isEmpty() -> Text("No results yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-        else -> PosterGrid(
-            items = items,
-            posterSize = posterSize,
-            titleUnder = titleUnder,
-            onOpen = onOpen,
-        )
+        when {
+            searching -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(gridColumns(posterSize)),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp),
+                ) {
+                    items(12) {
+                        SkeletonBox(Modifier.aspectRatio(2f / 3f), cornerRadius = 12.dp)
+                    }
+                }
+            }
+            failure != null -> Text(failure, color = MaterialTheme.colorScheme.error)
+            advanced && searchGroups.isNotEmpty() -> {
+                val filtered = searchGroups.map { (name, list) -> name to list.filter { matchesSegment(it) } }.filter { it.second.isNotEmpty() }
+                if (filtered.isEmpty()) {
+                    EmptyState(message = "Nothing found for '$query'")
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(gridColumns(posterSize)),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp),
+                    ) {
+                        filtered.forEach { (sourceName, group) ->
+                            item(key = "header:$sourceName", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "$sourceName (${group.size})",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            items(group, key = { "$sourceName:${it.url}:${it.title}" }) { item ->
+                                PosterCell(item = item, titleUnder = titleUnder, onOpen = onOpen)
+                            }
+                        }
+                    }
+                }
+            }
+            items.isEmpty() -> EmptyState(
+                message = "Nothing found for '$query'",
+                actionLabel = null,
+                onAction = null,
+            )
+            else -> {
+                val filtered = items.filter { matchesSegment(it) }
+                if (filtered.isEmpty()) {
+                    EmptyState(message = "Nothing found for '$query'")
+                } else {
+                    PosterGrid(
+                        items = filtered,
+                        posterSize = posterSize,
+                        titleUnder = titleUnder,
+                        onOpen = onOpen,
+                    )
+                }
+            }
+        }
     }
 }
 
-
-
+@Composable
+private fun TypeTile(label: String, gradient: Brush) {
+    Box(
+        modifier = Modifier
+            .width(140.dp)
+            .height(96.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(gradient),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            label,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+}
 
 
 /** Matches a repository entry to its installed extension, whatever the local file is called. */
