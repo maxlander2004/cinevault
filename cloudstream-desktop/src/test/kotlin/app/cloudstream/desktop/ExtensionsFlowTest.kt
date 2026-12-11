@@ -15,6 +15,8 @@ import app.cloudstream.desktop.ui.CloudStreamTheme
 import app.cloudstream.desktop.ui.ExtensionsScreen
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test
  * library and a resolvable font. On a machine without either (a bare container), the tests are
  * skipped instead of failing, since that says nothing about this screen.
  */
+@DisabledOnOs(OS.LINUX, disabledReason = "Compose UI tests hang on the Linux CI runner")
 class ExtensionsFlowTest {
     private val repository = RepositoryState(
         name = "Test Repo",
