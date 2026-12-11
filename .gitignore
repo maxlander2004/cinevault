@@ -1,14 +1,28 @@
-# Python build output and caches (the streaming-platform app).
-__pycache__/
-*.pyc
-.pytest_cache/
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Workspace-local toolchain (JDK, Gradle distribution) — installed, not source.
-.toolchain/
-.tools/
+node_modules
+dist
+dist-ssr
 
-# Reference copy of upstream CloudStream. Its git history is kept out of this repository
-# (sources are committed so the build and GPL source correspondence work), and its GitHub
-# Actions must not run from here.
-src-cloudstream/.git/
-src-cloudstream/.github/
+# Tauri / Rust
+src-tauri/target/
+src-tauri/Cargo.lock
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
