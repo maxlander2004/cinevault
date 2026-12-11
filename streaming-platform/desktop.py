@@ -1279,7 +1279,7 @@ class SettingsPage(QWidget):
             "<p>A native desktop app to stream movies.</p>"
             "<p>Play and download at the quality you choose, from 320p up to 4K. "
             "If a stream does not have that quality, the app uses the next one that is there.</p>"
-            "<p>Version 1.0</p>"
+            "<p>Version 1.6.0</p>"
         )
 
         # --- DNS ---
