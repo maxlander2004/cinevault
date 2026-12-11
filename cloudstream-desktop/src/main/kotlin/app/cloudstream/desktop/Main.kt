@@ -14,7 +14,7 @@ fun main() = application {
         title = "CineVault",
         state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
     ) {
-        window.minimumSize = Dimension(900, 600)
+        window.minimumSize = Dimension(960, 640)
         // App() applies CloudStreamTheme itself so Layout → App theme can switch it live.
         App()
     }

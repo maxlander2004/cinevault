@@ -116,6 +116,17 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.focus.focusRequester
 private enum class Screen(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Outlined.Home),
     Search("Search", Icons.Outlined.Search),
@@ -593,40 +604,197 @@ fun App() {
         }
     }
 
+    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     CloudStreamTheme(dark = darkTheme, accent = accent) {
         // The detail screen takes over the whole window, like the original's result page.
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize(),
+        ) {
+        val sidebarWidth = 232.dp
+        val collapsed = false
         Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            // Upstream's rail: icon-only items on primaryGrayBackground, accent when selected.
-            NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
-                Spacer(Modifier.height(16.dp))
-                Screen.entries.forEach { entry ->
-                    NavigationRailItem(
-                        selected = screen == entry,
-                        onClick = {
-                            screen = entry
-                            if (entry == Screen.Home) loadBrowse()
-                        },
-                        icon = {
+            // New CineVault sidebar (hidden in the Player).
+            if (playerSession == null) {
+            Column(
+                modifier = Modifier
+                    .width(sidebarWidth)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(vertical = 16.dp, horizontal = if (collapsed) 8.dp else 16.dp),
+            ) {
+                // Wordmark.
+                if (!collapsed) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Cine",
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
+                        Text(
+                            "Vault",
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
-                                entry.icon,
-                                contentDescription = entry.label,
-                                modifier = Modifier.size(24.dp),
+                                Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(12.dp),
                             )
-                        },
-                        colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            unselectedIconColor = MaterialTheme.colorScheme.onBackground,
-                        ),
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                Screen.entries.forEach { entry ->
+                    val selected = screen == entry
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                else Color.Transparent,
+                            )
+                            .clickable {
+                                screen = entry
+                                if (entry == Screen.Home) loadBrowse()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        if (selected) {
+                            Box(
+                                Modifier
+                                    .width(3.dp)
+                                    .height(20.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        } else if (!collapsed) {
+                            Spacer(Modifier.width(11.dp))
+                        }
+                        Icon(
+                            entry.icon,
+                            contentDescription = entry.label,
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                                   else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        if (!collapsed) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                entry.label,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onBackground,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                // Profile chip.
+                if (!collapsed) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("D", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("Default", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+                // Download badge.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { screen = Screen.Downloads }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Download,
+                        contentDescription = "Downloads",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp),
                     )
+                    if (!collapsed) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("Downloads", fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground)
+                    }
                 }
             }
 
-            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+            }
 
-            Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
-                when (screen) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                // Top bar 64dp.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    if (showResultScreen || playerSession != null) {
+                        IconButton(onClick = {
+                            if (showResultScreen) showResultScreen = false
+                            else playerSession = null
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search (Ctrl+K)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                        modifier = Modifier
+                            .width(420.dp)
+                            .focusRequester(focusRequester),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        status,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 28.dp, vertical = 12.dp)) {
+                    when (screen) {
                     Screen.Home -> {
                         updateBanner?.let { info ->
                             Row(
@@ -924,8 +1092,9 @@ fun App() {
 
         SnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            Modifier.padding(16.dp),
         )
+        }
         }
     }
 }
