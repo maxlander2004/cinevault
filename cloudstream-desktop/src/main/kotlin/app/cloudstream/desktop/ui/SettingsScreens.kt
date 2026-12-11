@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +102,22 @@ internal fun SectionLabel(text: String) {
         fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
     )
+}
+
+@Composable
+internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface),
+        content = content,
+    )
+}
+
+@Composable
+internal fun GroupDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
 }
 
 @Composable
@@ -253,70 +271,106 @@ fun GeneralSettings(
 ) {
     val scope = rememberCoroutineScope()
     var dohPicker by remember { mutableStateOf(false) }
+    var showDownloadDirPicker by remember { mutableStateOf(false) }
     SectionHeader("General", onBack)
 
     SectionLabel("Downloads")
-    SwitchRow(
-        title = "Download subtitles",
-        subtitle = "Save subtitle tracks next to the downloaded file",
-        checked = settings.downloadSubtitles,
-        onCheckedChange = {
-            settings.downloadSubtitles = it
-            onStatus(if (it) "Subtitles enabled" else "Subtitles disabled")
-        },
-    )
-    SwitchRow(
-        title = "Archive downloaded files",
-        subtitle = "Store finished downloads in the archive folder",
-        checked = settings.archiveDownloads,
-        onCheckedChange = {
-            settings.archiveDownloads = it
-            onStatus("Archive setting updated")
-        },
-    )
+    SettingsGroup {
+        SwitchRow(
+            title = "Download subtitles",
+            subtitle = "Save subtitle tracks next to the downloaded file",
+            checked = settings.downloadSubtitles,
+            onCheckedChange = {
+                settings.downloadSubtitles = it
+                onStatus(if (it) "Subtitles enabled" else "Subtitles disabled")
+            },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "Archive downloaded files",
+            subtitle = "Store finished downloads in the archive folder",
+            checked = settings.archiveDownloads,
+            onCheckedChange = {
+                settings.archiveDownloads = it
+                onStatus("Archive setting updated")
+            },
+        )
+        GroupDivider()
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Download folder", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                Text(
+                    settings.downloadsDir,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = {
+                val dialog = javax.swing.JFileChooser(settings.downloadsDir)
+                dialog.fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
+                if (dialog.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                    dialog.selectedFile?.absolutePath?.let { settings.downloadsDir = it }
+                    onStatus("Download folder updated")
+                }
+            }) { Text("Change") }
+        }
+    }
 
     SectionLabel("Player")
-    OutlinedTextField(
-        value = settings.playerCommand,
-        onValueChange = { settings.playerCommand = it },
-        label = { Text("Player command") },
-        placeholder = { Text("mpv --no-video %s") },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Spacer(Modifier.height(8.dp))
+    SettingsGroup {
+        OutlinedTextField(
+            value = settings.playerCommand,
+            onValueChange = { settings.playerCommand = it },
+            label = { Text("Player command") },
+            placeholder = { Text("mpv --no-video %s") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Button(onClick = {
+                val cmd = settings.playerCommand.trim()
+                if (cmd.isNotBlank()) {
+                    val r = runCatching {
+                        val p = ProcessBuilder(*cmd.replace("%s", "https://example.com").split(" ").toTypedArray()).start()
+                        p.destroy()
+                    }
+                    onStatus(if (r.isSuccess) "Player command OK" else "Player command failed")
+                }
+            }) { Text("Test") }
+            Spacer(Modifier.width(8.dp))
+            Text("Use %s as the file placeholder.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+    }
 
-    SectionLabel("Network & Proxy")
-    OutlinedTextField(
-        value = settings.cloneSite,
-        onValueChange = { settings.cloneSite = it },
-        label = { Text("Clone site bypass") },
-        placeholder = { Text("originalUrl=replacementUrl") },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Spacer(Modifier.height(8.dp))
-
-    SettingsRow(
-        title = "DNS-over-HTTPS",
-        subtitle = "Name lookups go through the chosen resolver",
-        onClick = { dohPicker = true },
-        trailing = {
-            Text(
-                Settings.dohProviders[settings.doh] ?: "Off",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
-            )
-        },
-    )
+    SectionLabel("Network and proxy")
+    SettingsGroup {
+        SettingsRow(
+            title = "DNS-over-HTTPS",
+            subtitle = "Name lookups go through the chosen resolver",
+            onClick = { dohPicker = true },
+            trailing = {
+                Text(
+                    Settings.dohProviders[settings.doh] ?: "Off",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                )
+            },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "Github proxy (jsDelivr)",
+            subtitle = "Bypass raw.githubusercontent.com blocking",
+            checked = settings.githubProxy,
+            onCheckedChange = { settings.githubProxy = it },
+        )
+    }
     if (dohPicker) {
         ChoiceDialog(
             title = "DNS-over-HTTPS",
@@ -335,12 +389,6 @@ fun GeneralSettings(
             onDismiss = { dohPicker = false },
         )
     }
-
-    SettingsRow(
-        title = "Github proxy (jsDelivr)",
-        subtitle = "Bypass raw.githubusercontent.com blocking",
-        trailing = { Switch(checked = settings.githubProxy, onCheckedChange = { settings.githubProxy = it }) },
-    )
 
     Spacer(Modifier.height(14.dp))
     Button(
@@ -369,289 +417,283 @@ fun PlayerSettings(
     var osPassword by remember { mutableStateOf("") }
     var osBusy by remember { mutableStateOf(false) }
     var osMessage by remember { mutableStateOf<String?>(null) }
+    var subtitleSize by remember { mutableStateOf(14) }
 
     SectionHeader("Player", onBack)
 
     SectionLabel("In-app playback")
-    SettingsRow(
-        title = "In-app player (VLC)",
-        subtitle = VideoEngine.description(),
-        trailing = {
-            Switch(
-                checked = settings.inAppPlayer && VideoEngine.available,
-                onCheckedChange = { settings.inAppPlayer = it },
-                enabled = VideoEngine.available,
-            )
-        },
-    )
-    SwitchRow(
-        title = "Autoplay next episode",
-        subtitle = "Start the next episode when one finishes",
-        checked = settings.autoplayNext,
-        onCheckedChange = { settings.autoplayNext = it },
-    )
-    SwitchRow(
-        title = "Resume from last position",
-        subtitle = "Continue where playback was left",
-        checked = settings.resumePlayback,
-        onCheckedChange = { settings.resumePlayback = it },
-    )
-
-    SectionLabel("Subtitles")
-    SwitchRow(
-        title = "Load subtitles automatically",
-        subtitle = "Turn on a subtitle track when an episode starts",
-        checked = settings.subtitleAutoLoad,
-        onCheckedChange = { settings.subtitleAutoLoad = it },
-    )
-    OutlinedTextField(
-        value = settings.subtitleLanguage,
-        onValueChange = { settings.subtitleLanguage = it },
-        label = { Text("Preferred subtitle language") },
-        placeholder = { Text("en") },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Text(
-        "Subtitle files saved next to a download are picked up automatically.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-        modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
-    )
-
-    SectionLabel("Subtitle search")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(
-            selected = settings.subtitleProvider != SubtitleSearch.PROVIDER_SUBDL &&
-                settings.subtitleProvider != SubtitleSearch.PROVIDER_OPENSUBTITLES,
-            onClick = { settings.subtitleProvider = "off" },
-            label = { Text("Off") },
+    SettingsGroup {
+        SettingsRow(
+            title = "In-app player (VLC)",
+            subtitle = VideoEngine.description(),
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Chip(label = if (VideoEngine.available) "Found" else "Not found")
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = settings.inAppPlayer && VideoEngine.available,
+                        onCheckedChange = { settings.inAppPlayer = it },
+                        enabled = VideoEngine.available,
+                    )
+                }
+            },
         )
-        Spacer(Modifier.width(8.dp))
-        FilterChip(
-            selected = settings.subtitleProvider == SubtitleSearch.PROVIDER_SUBDL,
-            onClick = { settings.subtitleProvider = SubtitleSearch.PROVIDER_SUBDL },
-            label = { Text("SubDL") },
+        GroupDivider()
+        SwitchRow(
+            title = "Autoplay next episode",
+            subtitle = "Start the next episode when one finishes",
+            checked = settings.autoplayNext,
+            onCheckedChange = { settings.autoplayNext = it },
         )
-        Spacer(Modifier.width(8.dp))
-        FilterChip(
-            selected = settings.subtitleProvider == SubtitleSearch.PROVIDER_OPENSUBTITLES,
-            onClick = { settings.subtitleProvider = SubtitleSearch.PROVIDER_OPENSUBTITLES },
-            label = { Text("OpenSubtitles") },
+        GroupDivider()
+        SwitchRow(
+            title = "Resume from last position",
+            subtitle = "Continue where playback was left",
+            checked = settings.resumePlayback,
+            onCheckedChange = { settings.resumePlayback = it },
         )
     }
-    Spacer(Modifier.height(8.dp))
 
-    when (settings.subtitleProvider) {
-        SubtitleSearch.PROVIDER_SUBDL -> {
-            OutlinedTextField(
-                value = settings.subdlApiKey,
-                onValueChange = { settings.subdlApiKey = it },
-                label = { Text("SubDL API key") },
-                placeholder = { Text("From subdl.com/panel/api") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .clickable { }
-                    .padding(vertical = 6.dp, horizontal = 12.dp),
+    SectionLabel("Subtitles")
+    SettingsGroup {
+        SwitchRow(
+            title = "Load subtitles automatically",
+            subtitle = "Turn on a subtitle track when an episode starts",
+            checked = settings.subtitleAutoLoad,
+            onCheckedChange = { settings.subtitleAutoLoad = it },
+        )
+        GroupDivider()
+        OutlinedTextField(
+            value = settings.subtitleLanguage,
+            onValueChange = { settings.subtitleLanguage = it },
+            label = { Text("Preferred subtitle language") },
+            placeholder = { Text("en") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+        )
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Subtitle size", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("$subtitleSize", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+            }
+            Slider(
+                value = subtitleSize.toFloat(),
+                onValueChange = { subtitleSize = it.toInt() },
+                valueRange = 8f..32f,
             )
             Text(
-                "Create a free key on your SubDL account; it is stored with the rest of your " +
-                    "settings.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
+                "The quick brown fox",
+                fontSize = subtitleSize.sp,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
-
-        SubtitleSearch.PROVIDER_OPENSUBTITLES -> {
-            val signedIn = settings.openSubtitlesToken.isNotBlank() &&
-                settings.openSubtitlesTokenExpires > System.currentTimeMillis()
-            if (signedIn) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Signed in as ${settings.openSubtitlesUser.ifBlank { "OpenSubtitles" }}",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = {
-                            settings.openSubtitlesToken = ""
-                            settings.openSubtitlesTokenExpires = 0
-                            osMessage = "Signed out"
-                        },
-                    ) { Text("Sign out") }
-                }
-            } else {
-                OutlinedTextField(
-                    value = osUser,
-                    onValueChange = { osUser = it },
-                    label = { Text("OpenSubtitles username") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { }
-                        .padding(vertical = 6.dp, horizontal = 12.dp),
-                )
-                OutlinedTextField(
-                    value = osPassword,
-                    onValueChange = { osPassword = it },
-                    label = { Text("OpenSubtitles password") },
-                    singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { }
-                        .padding(vertical = 6.dp, horizontal = 12.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                Button(
-                    onClick = {
-                        scope.launch {
-                            osBusy = true
-                            osMessage = null
-                            val result = SubtitleSearch.openSubtitlesLogin(osUser, osPassword)
-                            osBusy = false
-                            result.onSuccess { session ->
-                                settings.openSubtitlesToken = session.token
-                                settings.openSubtitlesTokenExpires =
-                                    System.currentTimeMillis() + 23 * 60 * 60 * 1000L
-                                settings.openSubtitlesUser = session.username
-                                osUser = session.username
-                                osPassword = ""
-                                osMessage = "Signed in as ${session.username}"
-                            }.onFailure { osMessage = it.message ?: "Sign-in failed" }
-                        }
-                    },
-                    enabled = !osBusy,
-                ) { Text(if (osBusy) "Signing in…" else "Sign in to OpenSubtitles") }
-                Text(
-                    "Search works without an account; OpenSubtitles requires this free login " +
-                        "before it hands out downloads. The password is not saved — only the " +
-                        "24 hour token it returns.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 8.dp),
-                )
-            }
-            osMessage?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 14.dp, bottom = 6.dp),
-                )
-            }
-        }
-
-        else -> Text(
-            "Subtitle search is off. Subtitle files saved next to a download and the source's " +
-                "own tracks still work.",
+        Text(
+            "Subtitle files saved next to a download are picked up automatically.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
         )
     }
 
-    OutlinedTextField(
-        value = settings.subtitleSearchLanguage,
-        onValueChange = { settings.subtitleSearchLanguage = it },
-        label = { Text("Subtitle search language") },
-        placeholder = { Text("en") },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Text(
-        "The player's subtitle menu then lists what the service has for the episode.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-        modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
-    )
+    SectionLabel("Subtitle search")
+    SettingsGroup {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = settings.subtitleProvider != SubtitleSearch.PROVIDER_SUBDL &&
+                    settings.subtitleProvider != SubtitleSearch.PROVIDER_OPENSUBTITLES,
+                onClick = { settings.subtitleProvider = "off" },
+                label = { Text("Off") },
+            )
+            FilterChip(
+                selected = settings.subtitleProvider == SubtitleSearch.PROVIDER_SUBDL,
+                onClick = { settings.subtitleProvider = SubtitleSearch.PROVIDER_SUBDL },
+                label = { Text("SubDL") },
+            )
+            FilterChip(
+                selected = settings.subtitleProvider == SubtitleSearch.PROVIDER_OPENSUBTITLES,
+                onClick = { settings.subtitleProvider = SubtitleSearch.PROVIDER_OPENSUBTITLES },
+                label = { Text("OpenSubtitles") },
+            )
+        }
+        when (settings.subtitleProvider) {
+            SubtitleSearch.PROVIDER_SUBDL -> {
+                OutlinedTextField(
+                    value = settings.subdlApiKey,
+                    onValueChange = { settings.subdlApiKey = it },
+                    label = { Text("SubDL API key") },
+                    placeholder = { Text("From subdl.com/panel/api") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                )
+                Text(
+                    "Create a free key on your SubDL account; it is stored with the rest of your settings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
+                )
+            }
+            SubtitleSearch.PROVIDER_OPENSUBTITLES -> {
+                val signedIn = settings.openSubtitlesToken.isNotBlank() &&
+                    settings.openSubtitlesTokenExpires > System.currentTimeMillis()
+                if (signedIn) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Signed in as ${settings.openSubtitlesUser.ifBlank { "OpenSubtitles" }}",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            settings.openSubtitlesToken = ""
+                            settings.openSubtitlesTokenExpires = 0
+                            osMessage = "Signed out"
+                        }) { Text("Sign out") }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = osUser,
+                        onValueChange = { osUser = it },
+                        label = { Text("OpenSubtitles username") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    )
+                    OutlinedTextField(
+                        value = osPassword,
+                        onValueChange = { osPassword = it },
+                        label = { Text("OpenSubtitles password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                osBusy = true
+                                osMessage = null
+                                val result = SubtitleSearch.openSubtitlesLogin(osUser, osPassword)
+                                osBusy = false
+                                result.onSuccess { session ->
+                                    settings.openSubtitlesToken = session.token
+                                    settings.openSubtitlesTokenExpires =
+                                        System.currentTimeMillis() + 23 * 60 * 60 * 1000L
+                                    settings.openSubtitlesUser = session.username
+                                    osUser = session.username
+                                    osPassword = ""
+                                    osMessage = "Signed in as ${session.username}"
+                                }.onFailure { osMessage = it.message ?: "Sign-in failed" }
+                            }
+                        },
+                        enabled = !osBusy,
+                        modifier = Modifier.padding(12.dp),
+                    ) { Text(if (osBusy) "Signing in…" else "Sign in to OpenSubtitles") }
+                    Text(
+                        "Search works without an account; OpenSubtitles requires this free login before it hands out downloads. The password is not saved — only the 24 hour token it returns.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 8.dp),
+                    )
+                }
+                osMessage?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 14.dp, bottom = 6.dp),
+                    )
+                }
+            }
+            else -> Text(
+                "Subtitle search is off. Subtitle files saved next to a download and the source's own tracks still work.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
+            )
+        }
+        OutlinedTextField(
+            value = settings.subtitleSearchLanguage,
+            onValueChange = { settings.subtitleSearchLanguage = it },
+            label = { Text("Subtitle search language") },
+            placeholder = { Text("en") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+        Text(
+            "The player's subtitle menu then lists what the service has for the episode.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
+        )
+    }
 
     SectionLabel("Torrent streaming")
-    SwitchRow(
-        title = "Play torrent links",
-        subtitle = TorrentEngine.status(settings.aria2Path),
-        checked = settings.torrentEnabled,
-        onCheckedChange = { settings.torrentEnabled = it },
-    )
-    OutlinedTextField(
-        value = settings.aria2Path,
-        onValueChange = { settings.aria2Path = it },
-        label = { Text("aria2c path (optional)") },
-        placeholder = { Text("/usr/bin/aria2c") },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    OutlinedTextField(
-        value = settings.torrentDir,
-        onValueChange = { settings.torrentDir = it },
-        label = { Text("Torrent data folder") },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Text(
-        "Torrent links are fetched by aria2c and streamed to the player over localhost. " +
-            "Without aria2c installed, torrent providers can list content but cannot play it.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 12.sp,
-        modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
-    )
-
-    OutlinedTextField(
-        value = settings.vlcPath,
-        onValueChange = { settings.vlcPath = it },
-        label = { Text("libvlc folder (optional)") },
-        placeholder = { Text("/usr/lib/vlc") },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
-    Spacer(Modifier.height(8.dp))
+    SettingsGroup {
+        SwitchRow(
+            title = "Play torrent links",
+            subtitle = TorrentEngine.status(settings.aria2Path),
+            checked = settings.torrentEnabled,
+            onCheckedChange = { settings.torrentEnabled = it },
+        )
+        GroupDivider()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                .padding(10.dp),
+        ) {
+            Text(
+                "Torrents are your own responsibility. Your IP address and activity may be visible to others on the network.",
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp,
+            )
+        }
+        GroupDivider()
+        OutlinedTextField(
+            value = settings.aria2Path,
+            onValueChange = { settings.aria2Path = it },
+            label = { Text("aria2c path (optional)") },
+            placeholder = { Text("/usr/bin/aria2c") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+        OutlinedTextField(
+            value = settings.torrentDir,
+            onValueChange = { settings.torrentDir = it },
+            label = { Text("Torrent data folder") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+        Text(
+            "Torrent links are fetched by aria2c and streamed to the player over localhost. Without aria2c installed, torrent providers can list content but cannot play it.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 14.dp, top = 2.dp, bottom = 8.dp),
+        )
+        GroupDivider()
+        OutlinedTextField(
+            value = settings.vlcPath,
+            onValueChange = { settings.vlcPath = it },
+            label = { Text("libvlc folder (optional)") },
+            placeholder = { Text("/usr/lib/vlc") },
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+    }
 
     SectionLabel("Fallback player")
-    OutlinedTextField(
-        value = settings.playerCommand,
-        onValueChange = { settings.playerCommand = it },
-        label = { Text("External player command") },
-        placeholder = { Text("mpv --no-video %s") },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable { }
-            .padding(vertical = 6.dp, horizontal = 12.dp),
-    )
+    SettingsGroup {
+        OutlinedTextField(
+            value = settings.playerCommand,
+            onValueChange = { settings.playerCommand = it },
+            label = { Text("External player command") },
+            placeholder = { Text("mpv --no-video %s") },
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+    }
 }
 
 // ------------------------------------------------------------------ providers
@@ -663,70 +705,95 @@ fun ProvidersSettings(
     testTargets: List<Catalog>,
     onBack: () -> Unit,
 ) {
+    var confirmNsfw by remember { mutableStateOf(false) }
+    var nsfwPending by remember { mutableStateOf(false) }
     SectionHeader("Providers", onBack)
 
     SectionLabel("Provider languages")
-    if (languages.isEmpty()) {
-        Text(
-            "No provider languages configured.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-        )
-    } else {
+    SettingsGroup {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            languages.forEach { lang ->
-                FilterChip(
-                    selected = lang in settings.providerLanguages,
-                    onClick = {
-                        settings.providerLanguages = if (lang in settings.providerLanguages) {
-                            settings.providerLanguages - lang
-                        } else {
-                            settings.providerLanguages + lang
-                        }
-                    },
-                    label = { Text(lang.uppercase()) },
-                )
+            if (languages.isEmpty()) {
+                Text("No provider languages configured.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            } else {
+                languages.forEach { lang ->
+                    FilterChip(
+                        selected = lang in settings.providerLanguages,
+                        onClick = {
+                            settings.providerLanguages = if (lang in settings.providerLanguages) {
+                                settings.providerLanguages - lang
+                            } else {
+                                settings.providerLanguages + lang
+                            }
+                        },
+                        label = { Text(lang.uppercase()) },
+                    )
+                }
             }
         }
     }
 
     SectionLabel("Media types")
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MediaTypeChips.forEach { (media, label) ->
-            FilterChip(
-                selected = settings.preferredMedia.isEmpty() || media in settings.preferredMedia,
-                onClick = {
-                    val selected = settings.preferredMedia
-                    settings.preferredMedia = when {
-                        selected.isEmpty() -> MediaTypeChips.map { it.first } - media
-                        media in selected -> selected - media
-                        else -> selected + media
-                    }
-                },
-                label = { Text(label) },
-            )
+    SettingsGroup {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("MOVIE" to "Movies", "SERIES" to "TV Series", "ANIME" to "Anime", "LIVE" to "Livestreams", "NSFW" to "NSFW").forEach { (media, label) ->
+                FilterChip(
+                    selected = settings.preferredMedia.isEmpty() || media in settings.preferredMedia,
+                    onClick = {
+                        val selected = settings.preferredMedia
+                        settings.preferredMedia = when {
+                            selected.isEmpty() -> listOf("MOVIE","SERIES","ANIME","LIVE") - media
+                            media in selected -> selected - media
+                            else -> selected + media
+                        }
+                    },
+                    label = { Text(label) },
+                )
+            }
         }
+        GroupDivider()
+        SwitchRow(
+            title = "Show dubbed / subbed",
+            subtitle = "Show both dubbed and subbed versions",
+            checked = settings.displayDubbedSubbed,
+            onCheckedChange = { settings.displayDubbedSubbed = it },
+        )
+        GroupDivider()
+        SwitchRow(
+            title = "NSFW providers",
+            subtitle = "Include providers flagged as NSFW",
+            checked = settings.nsfwEnabled,
+            onCheckedChange = { checked ->
+                if (checked && !settings.nsfwEnabled) {
+                    nsfwPending = true
+                    confirmNsfw = true
+                } else {
+                    settings.nsfwEnabled = checked
+                }
+            },
+        )
     }
 
-    SwitchRow(
-        title = "Show dubbed / subbed",
-        subtitle = "Show both dubbed and subbed versions",
-        checked = settings.displayDubbedSubbed,
-        onCheckedChange = { settings.displayDubbedSubbed = it },
-    )
-
-    SwitchRow(
-        title = "NSFW providers",
-        subtitle = "Include providers flagged as NSFW",
-        checked = settings.nsfwEnabled,
-        onCheckedChange = { settings.nsfwEnabled = it },
-    )
+    if (confirmNsfw) {
+        AlertDialog(
+            onDismissRequest = { confirmNsfw = false; nsfwPending = false },
+            title = { Text("Enable NSFW providers?") },
+            text = { Text("This will include providers flagged as NSFW.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    settings.nsfwEnabled = true
+                    confirmNsfw = false
+                    nsfwPending = false
+                }) { Text("Enable") }
+            },
+            dismissButton = { TextButton(onClick = { confirmNsfw = false; nsfwPending = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 // ------------------------------------------------------------------ layout
