@@ -9,7 +9,7 @@ plugins {
 
 val appVersion = providers.gradleProperty("appVersion")
     .orElse(providers.environmentVariable("APP_VERSION"))
-    .orElse("1.6.2")
+    .orElse("1.6.7")
     .get()
 
 group = "app.cloudstream.desktop"
