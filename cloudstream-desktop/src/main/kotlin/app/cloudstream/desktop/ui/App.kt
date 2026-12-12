@@ -138,7 +138,7 @@ private enum class Screen(val label: String, val icon: ImageVector) {
     Settings("Settings", Icons.Outlined.Settings),
 }
 
-private data class SourceEntry(
+internal data class SourceEntry(
     val name: String,
     val description: String,
     val origin: String,
@@ -1175,7 +1175,7 @@ fun App() {
 }
 
 @Composable
-private fun HomeScreen(
+internal fun HomeScreen(
     sources: List<SourceEntry>,
     currentSourceIndex: Int,
     onSelectSource: (Int) -> Unit,
@@ -1272,7 +1272,7 @@ private fun HomeScreen(
                 } else {
                     SectionHeader(title = "Browse", action = "See all", onAction = {})
                     Spacer(Modifier.height(6.dp))
-                    PosterGrid(
+                    StaticPosterGrid(
                         items = items,
                         posterSize = posterSize,
                         titleUnder = titleUnder,
@@ -1451,7 +1451,7 @@ private fun ContinueCard(record: WatchRecord, onResume: () -> Unit) {
 
 
 @Composable
-private fun SearchScreen(
+internal fun SearchScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,

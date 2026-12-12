@@ -236,6 +236,58 @@ internal fun PosterGrid(
 }
 
 /**
+ * A non-lazy poster grid for screens that already scroll vertically.
+ *
+ * A LazyVerticalGrid inside a verticalScroll Column gets an infinite maximum height and
+ * crashes, so this lays out the same rows as plain Rows. It grows one page at a time.
+ */
+@Composable
+internal fun StaticPosterGrid(
+    items: List<CatalogItem>,
+    posterSize: Int,
+    titleUnder: Boolean,
+    onOpen: (CatalogItem) -> Unit,
+    maxItems: Int = 60,
+) {
+    var visibleCount by remember(items) { mutableStateOf(minOf(maxItems, items.size)) }
+    val columns = gridColumns(posterSize)
+    val rows = items.take(visibleCount).chunked(columns)
+
+    Column(Modifier.fillMaxWidth()) {
+        rows.forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                row.forEach { item ->
+                    Box(Modifier.weight(1f)) {
+                        PosterCell(item = item, titleUnder = titleUnder, onOpen = onOpen)
+                    }
+                }
+                // Keep the last row's cells the same width as a full row.
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        if (items.size > visibleCount) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                PillButton(
+                    label = "Show more",
+                    onClick = { visibleCount += maxItems },
+                )
+            }
+        }
+    }
+}
+
+/**
  * Advanced search results: one grid, with each provider's name spanning a full row above
  * its own results. A grid nested inside the search list would be measured with an unbounded
  * height and crash, so everything shares this single lazy grid instead.
