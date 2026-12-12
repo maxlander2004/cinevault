@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -292,174 +291,182 @@ fun ResultScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
-            // Backdrop.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(380.dp),
-            ) {
-                if (item.posterUrl != null) {
-                    AsyncImage(
-                        model = item.posterUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+            // Header: the backdrop, with the poster and the actions drawn over it.
+            // The padded Column gives the overlap. No negative padding is needed.
+            Box(Modifier.fillMaxWidth()) {
+                // Backdrop.
                 Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
-                    ),
-                )
-                // Back button top-left.
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(380.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    if (item.posterUrl != null) {
+                        AsyncImage(
+                            model = item.posterUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
+                        ),
+                    )
+                    // Back button top-left.
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
                 }
-            }
 
-            // Poster overlaps backdrop bottom-left.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    // A negative padding is invalid; offset moves the poster up instead.
-                    .offset(y = (-120).dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                if (item.posterUrl != null) {
-                    AsyncImage(
-                        model = item.posterUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 260.dp),
+                ) {
+                    // Poster overlaps the last 120 dp of the backdrop.
+                    Row(
                         modifier = Modifier
-                            .width(200.dp)
-                            .height(300.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface),
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
-                    Text(
-                        item.title,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    // Metadata row.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
-                        item.score?.takeIf { it > 0f }?.let { score ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(2.dp))
-                                Text(String.format(Locale.US, "%.1f", score), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        if (item.posterUrl != null) {
+                            AsyncImage(
+                                model = item.posterUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(200.dp)
+                                    .height(300.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surface),
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            // Metadata row.
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+                                item.score?.takeIf { it > 0f }?.let { score ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(2.dp))
+                                        Text(String.format(Locale.US, "%.1f", score), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                    }
+                                }
+                                item.durationMinutes?.takeIf { it > 0 }?.let { Text("$it min", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+                                Chip(label = item.type.displayName)
+                                if (item.isLive) Chip(label = "Live")
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            // Genre chips.
+                            if (item.tags.isNotEmpty()) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item.tags.take(6).forEach { tag ->
+                                        FilterChip(selected = false, onClick = { onSearchTag(tag) }, label = { Text(tag, fontSize = 11.sp) })
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            // Synopsis 3 lines.
+                            item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
+                                Text(
+                                    plot,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    maxLines = if (synopsisExpanded) Int.MAX_VALUE else 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!synopsisExpanded && plot.length > 120) {
+                                    TextButton(onClick = { synopsisExpanded = true }) { Text("Read more", fontSize = 12.sp) }
+                                }
                             }
                         }
-                        item.durationMinutes?.takeIf { it > 0 }?.let { Text("$it min", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
-                        Chip(label = item.type.displayName)
-                        if (item.isLive) Chip(label = "Live")
                     }
-                    Spacer(Modifier.height(6.dp))
-                    // Genre chips.
-                    if (item.tags.isNotEmpty()) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item.tags.take(6).forEach { tag ->
-                                FilterChip(selected = false, onClick = { onSearchTag(tag) }, label = { Text(tag, fontSize = 11.sp) })
+                    Spacer(Modifier.height(8.dp))
+
+                    // Action row.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(onClick = {
+                            val stream = streams.firstOrNull()
+                            if (stream != null) {
+                                recordWatch(episodeSelection?.episode)
+                                onPlay(stream, playbackSession(stream))
+                                onDismiss()
+                            } else if (item.directDataUrl != null) {
+                                // trigger resolve by retryCount? just play first when available
                             }
+                        }) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(resumeLabel, fontSize = 13.sp)
                         }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    // Synopsis 3 lines.
-                    item.plot?.takeIf { it.isNotBlank() }?.let { plot ->
-                        Text(
-                            plot,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
-                            maxLines = if (synopsisExpanded) Int.MAX_VALUE else 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!synopsisExpanded && plot.length > 120) {
-                            TextButton(onClick = { synopsisExpanded = true }) { Text("Read more", fontSize = 12.sp) }
+                        item.trailers.firstOrNull()?.let { trailer ->
+                            OutlinedButton(onClick = {
+                                onStatus(Player.open(StreamLink("Trailer", trailer), settings.playerCommand))
+                            }) { Text("Trailer", fontSize = 13.sp) }
+                        }
+                        // Bookmark icon button with tooltip.
+                        TooltipIconButton(
+                            tooltip = if (bookmarked) "Remove bookmark" else "Bookmark",
+                            onClick = {
+                                val bookmark = Bookmark(
+                                    url = item.url,
+                                    apiName = item.apiName,
+                                    title = item.title,
+                                    posterUrl = item.posterUrl,
+                                    type = item.type.name,
+                                )
+                                bookmarked = Library.toggleBookmark(bookmark)
+                                Tracking.onBookmarkedAsync(bookmark, bookmarked)
+                                onStatus(if (bookmarked) "Bookmarked ${item.title}" else "Removed bookmark")
+                            },
+                        ) {
+                            Icon(
+                                if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = null,
+                                tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TooltipIconButton(
+                            tooltip = "Share",
+                            onClick = {
+                                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(item.url), null) }
+                                onStatus("Link copied to the clipboard")
+                            },
+                        ) { Icon(Icons.Outlined.Share, contentDescription = null) }
+                        if (item.url.startsWith("http")) {
+                            TooltipIconButton(
+                                tooltip = "Open in browser",
+                                onClick = {
+                                    runCatching { Desktop.getDesktop().browse(URI.create(item.url)) }
+                                    onStatus("Opened in your browser")
+                                },
+                            ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) }
                         }
                     }
                 }
             }
 
-            // Action row.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .offset(y = (-100).dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(onClick = {
-                    val stream = streams.firstOrNull()
-                    if (stream != null) {
-                        recordWatch(episodeSelection?.episode)
-                        onPlay(stream, playbackSession(stream))
-                        onDismiss()
-                    } else if (item.directDataUrl != null) {
-                        // trigger resolve by retryCount? just play first when available
-                    }
-                }) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(resumeLabel, fontSize = 13.sp)
-                }
-                item.trailers.firstOrNull()?.let { trailer ->
-                    OutlinedButton(onClick = {
-                        onStatus(Player.open(StreamLink("Trailer", trailer), settings.playerCommand))
-                    }) { Text("Trailer", fontSize = 13.sp) }
-                }
-                // Bookmark icon button with tooltip.
-                TooltipIconButton(
-                    tooltip = if (bookmarked) "Remove bookmark" else "Bookmark",
-                    onClick = {
-                        val bookmark = Bookmark(
-                            url = item.url,
-                            apiName = item.apiName,
-                            title = item.title,
-                            posterUrl = item.posterUrl,
-                            type = item.type.name,
-                        )
-                        bookmarked = Library.toggleBookmark(bookmark)
-                        Tracking.onBookmarkedAsync(bookmark, bookmarked)
-                        onStatus(if (bookmarked) "Bookmarked ${item.title}" else "Removed bookmark")
-                    },
-                ) {
-                    Icon(
-                        if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        contentDescription = null,
-                        tint = if (bookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TooltipIconButton(
-                    tooltip = "Share",
-                    onClick = {
-                        runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(item.url), null) }
-                        onStatus("Link copied to the clipboard")
-                    },
-                ) { Icon(Icons.Outlined.Share, contentDescription = null) }
-                if (item.url.startsWith("http")) {
-                    TooltipIconButton(
-                        tooltip = "Open in browser",
-                        onClick = {
-                            runCatching { Desktop.getDesktop().browse(URI.create(item.url)) }
-                            onStatus("Opened in your browser")
-                        },
-                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) }
-                }
-            }
-
-            Spacer(Modifier.height((-80).dp))
+            Spacer(Modifier.height(16.dp))
 
             // Body: two columns.
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
